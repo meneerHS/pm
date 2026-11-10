@@ -165,6 +165,7 @@ Now have the frontend actually use the backend API, so that the app is a proper 
 - [x] Create `frontend/src/lib/api.ts` with typed functions for `login`, `logout`, `getMe`, `fetchBoard`, and `saveBoard`.
 - [x] Update `KanbanBoard.tsx` to fetch the user's board from `GET /api/board` upon authentication instead of only using local in-memory `initialData`.
 - [x] Persist all board mutations (`handleDragEnd`, `handleRenameColumn`, `handleAddCard`, `handleEditCard`, `handleDeleteCard`) via `PUT /api/board` while keeping UI updates responsive.
+- [x] Refine card and column layout: full-width card typography with bottom action bar (eliminates button overflow), compact header, and natural column heights (`items-start`) on soft slate surface (`#eef2f8`).
 - [x] Handle loading and error states cleanly in the UI.
 
 ### Tests
