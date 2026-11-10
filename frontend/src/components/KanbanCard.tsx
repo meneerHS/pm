@@ -49,22 +49,23 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
       ref={setNodeRef}
       style={style}
       className={clsx(
-        "rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_12px_24px_rgba(3,33,71,0.08)]",
-        "transition-all duration-150",
-        isDragging && "opacity-60 shadow-[0_18px_32px_rgba(3,33,71,0.16)]"
+        "group relative flex flex-col rounded-2xl border border-[var(--stroke)] bg-white p-4 shadow-[0_4px_12px_rgba(3,33,71,0.05)]",
+        "transition-all duration-150 hover:border-[var(--primary-blue)]/40 hover:shadow-[0_10px_24px_rgba(3,33,71,0.1)]",
+        !isEditing && "cursor-grab active:cursor-grabbing",
+        isDragging && "z-10 opacity-60 ring-2 ring-[var(--primary-blue)] shadow-[0_18px_32px_rgba(3,33,71,0.16)]"
       )}
       {...(isEditing ? {} : attributes)}
       {...(isEditing ? {} : listeners)}
       data-testid={`card-${card.id}`}
     >
       {isEditing ? (
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-2.5">
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             aria-label="Edit card title"
             placeholder="Card title"
-            className="w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+            className="w-full rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white"
             required
           />
           <textarea
@@ -73,40 +74,39 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
             aria-label="Edit card details"
             placeholder="Details"
             rows={3}
-            className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
+            className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-3 py-2 text-xs leading-5 text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white"
           />
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="rounded-full bg-[var(--secondary-purple)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110"
-            >
-              Save
-            </button>
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={handleCancel}
-              className="rounded-full border border-[var(--stroke)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:text-[var(--navy-dark)]"
+              className="rounded-lg border border-[var(--stroke)] px-3 py-1.5 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--navy-dark)]/20 hover:text-[var(--navy-dark)]"
             >
               Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-[var(--secondary-purple)] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110"
+            >
+              Save
             </button>
           </div>
         </form>
       ) : (
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">
-              {card.title}
-            </h4>
-            <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">
-              {card.details}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
+        <div className="flex flex-col">
+          <div className="mb-2 h-1 w-8 rounded-full bg-[var(--accent-yellow)]/80" />
+          <h4 className="break-words font-display text-[15px] font-semibold leading-snug text-[var(--navy-dark)]">
+            {card.title}
+          </h4>
+          <p className="mt-1.5 break-words text-[13px] leading-relaxed text-[var(--gray-text)]">
+            {card.details}
+          </p>
+          <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-[var(--stroke)] pt-2.5">
             {onEdit && (
               <button
                 type="button"
                 onClick={handleStartEdit}
-                className="rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--primary-blue)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]"
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--primary-blue)] transition hover:bg-[var(--primary-blue)]/10"
                 aria-label={`Edit ${card.title}`}
               >
                 Edit
@@ -115,7 +115,7 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
             <button
               type="button"
               onClick={() => onDelete(card.id)}
-              className="rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]"
+              className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:bg-red-50 hover:text-red-600"
               aria-label={`Delete ${card.title}`}
             >
               Remove

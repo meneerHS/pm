@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -13,6 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
+import { fetchBoard, saveBoard } from "@/lib/api";
 import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
 
 type KanbanBoardProps = {
@@ -22,7 +23,37 @@ type KanbanBoardProps = {
 
 export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
   const [board, setBoard] = useState<BoardData>(() => initialData);
+  const boardRef = useRef<BoardData>(initialData);
+  const hasUserEditedRef = useRef(false);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchBoard()
+      .then((data) => {
+        if (!active || hasUserEditedRef.current) return;
+        boardRef.current = data;
+        setBoard(data);
+      })
+      .catch(() => {
+        // Keep current board state if offline or running in isolated unit test
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const applyBoardUpdate = (updater: (prev: BoardData) => BoardData) => {
+    hasUserEditedRef.current = true;
+    const nextBoard = updater(boardRef.current);
+    boardRef.current = nextBoard;
+    setBoard(nextBoard);
+    setSyncError(null);
+    saveBoard(nextBoard).catch(() => {
+      setSyncError("Failed to save changes to server.");
+    });
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -44,14 +75,14 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
       return;
     }
 
-    setBoard((prev) => ({
+    applyBoardUpdate((prev) => ({
       ...prev,
       columns: moveCard(prev.columns, active.id as string, over.id as string),
     }));
   };
 
   const handleRenameColumn = (columnId: string, title: string) => {
-    setBoard((prev) => ({
+    applyBoardUpdate((prev) => ({
       ...prev,
       columns: prev.columns.map((column) =>
         column.id === columnId ? { ...column, title } : column
@@ -61,7 +92,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
 
   const handleAddCard = (columnId: string, title: string, details: string) => {
     const id = createId("card");
-    setBoard((prev) => ({
+    applyBoardUpdate((prev) => ({
       ...prev,
       cards: {
         ...prev.cards,
@@ -76,7 +107,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
   };
 
   const handleEditCard = (cardId: string, title: string, details: string) => {
-    setBoard((prev) => {
+    applyBoardUpdate((prev) => {
       const existing = prev.cards[cardId];
       if (!existing) {
         return prev;
@@ -96,66 +127,77 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
   };
 
   const handleDeleteCard = (columnId: string, cardId: string) => {
-    setBoard((prev) => {
-      return {
-        ...prev,
-        cards: Object.fromEntries(
-          Object.entries(prev.cards).filter(([id]) => id !== cardId)
-        ),
-        columns: prev.columns.map((column) =>
-          column.id === columnId
-            ? {
-                ...column,
-                cardIds: column.cardIds.filter((id) => id !== cardId),
-              }
-            : column
-        ),
-      };
-    });
+    applyBoardUpdate((prev) => ({
+      ...prev,
+      cards: Object.fromEntries(
+        Object.entries(prev.cards).filter(([id]) => id !== cardId)
+      ),
+      columns: prev.columns.map((column) =>
+        column.id === columnId
+          ? {
+              ...column,
+              cardIds: column.cardIds.filter((id) => id !== cardId),
+            }
+          : column
+      ),
+    }));
   };
 
   const activeCard = activeCardId ? cardsById[activeCardId] : null;
+  const totalCards = Object.keys(board.cards).length;
 
   return (
-    <div className="relative overflow-hidden">
-      <div className="pointer-events-none absolute left-0 top-0 h-[420px] w-[420px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.25)_0%,_rgba(32,157,215,0.05)_55%,_transparent_70%)]" />
-      <div className="pointer-events-none absolute bottom-0 right-0 h-[520px] w-[520px] translate-x-1/4 translate-y-1/4 rounded-full bg-[radial-gradient(circle,_rgba(117,57,145,0.18)_0%,_rgba(117,57,145,0.05)_55%,_transparent_75%)]" />
+    <div className="relative min-h-screen overflow-x-hidden bg-[var(--surface)]">
+      <div className="pointer-events-none absolute left-0 top-0 h-[380px] w-[380px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.18)_0%,_rgba(32,157,215,0.03)_55%,_transparent_70%)]" />
+      <div className="pointer-events-none absolute bottom-0 right-0 h-[420px] w-[420px] translate-x-1/4 translate-y-1/4 rounded-full bg-[radial-gradient(circle,_rgba(117,57,145,0.14)_0%,_rgba(117,57,145,0.03)_55%,_transparent_75%)]" />
 
-      <main className="relative mx-auto flex min-h-screen max-w-[1500px] flex-col gap-10 px-6 pb-16 pt-12">
-        <header className="flex flex-col gap-6 rounded-[32px] border border-[var(--stroke)] bg-white/80 p-8 shadow-[var(--shadow)] backdrop-blur">
-          <div className="flex flex-wrap items-start justify-between gap-6">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[var(--gray-text)]">
-                Single Board Kanban
-              </p>
-              <h1 className="mt-3 font-display text-4xl font-semibold text-[var(--navy-dark)]">
-                Kanban Studio
-              </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--gray-text)]">
-                Keep momentum visible. Rename columns, drag cards between stages,
-                and capture quick notes without getting buried in settings.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-5 py-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
-                  Focus
-                </p>
-                <p className="mt-2 text-lg font-semibold text-[var(--primary-blue)]">
-                  One board. Five columns. Zero clutter.
+      <main className="relative mx-auto flex min-h-screen max-w-[1640px] flex-col gap-6 px-6 pb-14 pt-6">
+        <header className="flex flex-col gap-4 rounded-2xl border border-[var(--stroke)] bg-white/90 px-6 py-5 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="h-10 w-1.5 rounded-full bg-[var(--accent-yellow)]" />
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--navy-dark)]">
+                    Kanban Studio
+                  </h1>
+                  <span className="rounded-full bg-[var(--primary-blue)]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--primary-blue)]">
+                    {totalCards} cards
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-[var(--gray-text)]">
+                  Rename columns, edit cards inline, and drag tasks across stages.
                 </p>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="hidden items-center gap-2 xl:flex">
+                {board.columns.map((column) => (
+                  <div
+                    key={column.id}
+                    className="flex items-center gap-1.5 rounded-full border border-[var(--stroke)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--navy-dark)]"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-yellow)]" />
+                    <span>{column.title}</span>
+                    <span className="text-[var(--gray-text)]">
+                      ({column.cardIds.length})
+                    </span>
+                  </div>
+                ))}
+              </div>
+
               {onLogout && (
-                <div className="flex items-center gap-3 rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] px-4 py-3">
+                <div className="flex items-center gap-2.5 rounded-full border border-[var(--stroke)] bg-[var(--surface)] py-1 pl-3.5 pr-1.5">
                   {username && (
-                    <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)]">
+                    <span className="text-xs font-semibold text-[var(--navy-dark)]">
                       {username}
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={onLogout}
-                    className="rounded-full border border-[var(--stroke)] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)] transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]"
+                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[var(--navy-dark)] shadow-2xs transition hover:text-[var(--primary-blue)]"
                   >
                     Log out
                   </button>
@@ -163,17 +205,12 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
               )}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            {board.columns.map((column) => (
-              <div
-                key={column.id}
-                className="flex items-center gap-2 rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)]"
-              >
-                <span className="h-2 w-2 rounded-full bg-[var(--accent-yellow)]" />
-                {column.title}
-              </div>
-            ))}
-          </div>
+
+          {syncError && (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+              {syncError}
+            </p>
+          )}
         </header>
 
         <DndContext
@@ -182,12 +219,14 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
         >
-          <section className="grid gap-6 lg:grid-cols-5">
+          <section className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-5">
             {board.columns.map((column) => (
               <KanbanColumn
                 key={column.id}
                 column={column}
-                cards={column.cardIds.map((cardId) => board.cards[cardId])}
+                cards={column.cardIds
+                  .map((cardId) => board.cards[cardId])
+                  .filter(Boolean)}
                 onRename={handleRenameColumn}
                 onAddCard={handleAddCard}
                 onEditCard={handleEditCard}
@@ -197,7 +236,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
           </section>
           <DragOverlay>
             {activeCard ? (
-              <div className="w-[260px]">
+              <div className="w-[280px]">
                 <KanbanCardPreview card={activeCard} />
               </div>
             ) : null}

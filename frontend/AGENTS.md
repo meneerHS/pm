@@ -25,6 +25,7 @@ The frontend is a Next.js 16 (App Router) application using React 19, TypeScript
   - `NewCardForm.tsx`: Toggleable form inside each column to add a new card with a required `title` and optional `details`.
   - `KanbanBoard.test.tsx`: Vitest + Testing Library unit tests verifying rendering 5 columns, renaming a column, and adding/removing a card.
 - `src/lib/`
+  - `api.ts`: Typed client functions for `/api/auth/*` (`getMe`, `login`, `logout`) and `/api/board` (`fetchBoard`, `saveBoard`).
   - `kanban.ts`: Defines `Card`, `Column`, and `BoardData` types, `initialData` (5 columns: Backlog, Discovery, In Progress, Review, Done; 8 seeded cards), `moveCard` (pure function for same-column reordering and cross-column transfers), and `createId`.
   - `kanban.test.ts`: Unit tests for `moveCard` (reordering within a column, moving between columns, dropping at the end of a column).
 - `src/test/`

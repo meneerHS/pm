@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { LoginForm } from "@/components/LoginForm";
+import { getMe, logout } from "@/lib/api";
 
 export default function Home() {
   const [username, setUsername] = useState<string | null>(null);
@@ -10,15 +11,10 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me")
-      .then(async (response) => {
+    getMe()
+      .then((data) => {
         if (!active) return;
-        if (response.ok) {
-          const data = await response.json();
-          setUsername(data.username);
-        } else {
-          setUsername(null);
-        }
+        setUsername(data ? data.username : null);
       })
       .catch(() => {
         if (active) setUsername(null);
@@ -33,7 +29,7 @@ export default function Home() {
   }, []);
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await logout().catch(() => {});
     setUsername(null);
   };
 

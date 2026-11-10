@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { login } from "@/lib/api";
 
 type LoginFormProps = {
   onLoginSuccess: (username: string) => void;
@@ -18,22 +19,12 @@ export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        setError(data.detail || "Invalid username or password");
-        return;
-      }
-
-      const data = await response.json();
+      const data = await login(username.trim(), password);
       onLoginSuccess(data.username);
-    } catch {
-      setError("Unable to reach server. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to reach server. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }

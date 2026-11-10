@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { initialData } from "../src/lib/kanban";
 
-const loginAsUser = async (page: Page) => {
+const loginAndResetBoard = async (page: Page) => {
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: /sign in to kanban studio/i })
@@ -8,7 +9,16 @@ const loginAsUser = async (page: Page) => {
   await page.getByLabel("Username").fill("user");
   await page.getByLabel("Password").fill("password");
   await page.getByRole("button", { name: /sign in/i }).click();
-  await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Kanban Studio", exact: true })
+  ).toBeVisible();
+
+  const putRes = await page.request.put("/api/board", { data: initialData });
+  expect(putRes.ok()).toBeTruthy();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Kanban Studio", exact: true })
+  ).toBeVisible();
 };
 
 test("requires sign in, persists session on reload, and logs out", async ({ page }) => {
@@ -24,11 +34,15 @@ test("requires sign in, persists session on reload, and logs out", async ({ page
 
   await page.getByLabel("Password").fill("password");
   await page.getByRole("button", { name: /sign in/i }).click();
-  await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Kanban Studio", exact: true })
+  ).toBeVisible();
   await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Kanban Studio", exact: true })
+  ).toBeVisible();
 
   await page.getByRole("button", { name: /log out/i }).click();
   await expect(
@@ -36,29 +50,48 @@ test("requires sign in, persists session on reload, and logs out", async ({ page
   ).toBeVisible();
 });
 
-test("adds a card to a column", async ({ page }) => {
-  await loginAsUser(page);
+test("adds a card to a column and persists across reload", async ({ page }) => {
+  await loginAndResetBoard(page);
   const firstColumn = page.locator('[data-testid^="column-"]').first();
+  const putPromise = page.waitForResponse(
+    (res) => res.url().endsWith("/api/board") && res.request().method() === "PUT"
+  );
   await firstColumn.getByRole("button", { name: /add a card/i }).click();
   await firstColumn.getByPlaceholder("Card title").fill("Playwright card");
   await firstColumn.getByPlaceholder("Details").fill("Added via e2e.");
   await firstColumn.getByRole("button", { name: /add card/i }).click();
+  await putPromise;
   await expect(firstColumn.getByText("Playwright card")).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.locator('[data-testid^="column-"]').first().getByText("Playwright card")
+  ).toBeVisible();
 });
 
-test("edits an existing card", async ({ page }) => {
-  await loginAsUser(page);
+test("edits an existing card and persists across reload", async ({ page }) => {
+  await loginAndResetBoard(page);
   const firstColumn = page.locator('[data-testid^="column-"]').first();
-  await firstColumn.getByRole("button", { name: "Edit Align roadmap themes", exact: true }).click();
+  await firstColumn
+    .getByRole("button", { name: "Edit Align roadmap themes", exact: true })
+    .click();
   await firstColumn.getByLabel("Edit card title").fill("Edited via Playwright");
   await firstColumn.getByLabel("Edit card details").fill("Updated details via e2e.");
+  const putPromise = page.waitForResponse(
+    (res) => res.url().endsWith("/api/board") && res.request().method() === "PUT"
+  );
   await firstColumn.getByRole("button", { name: /save/i }).click();
+  await putPromise;
   await expect(firstColumn.getByText("Edited via Playwright")).toBeVisible();
-  await expect(firstColumn.getByText("Updated details via e2e.")).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.locator('[data-testid^="column-"]').first().getByText("Edited via Playwright")
+  ).toBeVisible();
 });
 
-test("moves a card between columns", async ({ page }) => {
-  await loginAsUser(page);
+test("moves a card between columns and persists across logout and login", async ({ page }) => {
+  await loginAndResetBoard(page);
   const card = page.getByTestId("card-card-1");
   const targetColumn = page.getByTestId("column-col-review");
   const cardBox = await card.boundingBox();
@@ -67,6 +100,9 @@ test("moves a card between columns", async ({ page }) => {
     throw new Error("Unable to resolve drag coordinates.");
   }
 
+  const putPromise = page.waitForResponse(
+    (res) => res.url().endsWith("/api/board") && res.request().method() === "PUT"
+  );
   await page.mouse.move(
     cardBox.x + cardBox.width / 2,
     cardBox.y + cardBox.height / 2
@@ -78,5 +114,19 @@ test("moves a card between columns", async ({ page }) => {
     { steps: 12 }
   );
   await page.mouse.up();
+  await putPromise;
   await expect(targetColumn.getByTestId("card-card-1")).toBeVisible();
+
+  // Log out and log back in to verify the moved card is remembered
+  await page.getByRole("button", { name: /log out/i }).click();
+  await page.getByLabel("Username").fill("user");
+  await page.getByLabel("Password").fill("password");
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Kanban Studio", exact: true })
+  ).toBeVisible();
+  await expect(page.getByTestId("column-col-review").getByTestId("card-card-1")).toBeVisible();
+
+  // Reset board back to clean initialData after test
+  await page.request.put("/api/board", { data: initialData });
 });

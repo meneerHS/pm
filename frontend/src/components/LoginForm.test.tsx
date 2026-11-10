@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, vi } from "vitest";
 import Home from "@/app/page";
+import { initialData } from "@/lib/kanban";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,6 +55,11 @@ describe("Authentication flow", () => {
       }
       if (url === "/api/auth/login") {
         return new Response(JSON.stringify({ username: "user" }), {
+          status: 200,
+        });
+      }
+      if (url === "/api/board") {
+        return new Response(JSON.stringify(initialData), {
           status: 200,
         });
       }
