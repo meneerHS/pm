@@ -174,3 +174,11 @@ cython_debug/
 
 .DS_Store
 
+# SQLite local database data
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+
