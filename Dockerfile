@@ -16,6 +16,8 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 
+ENV DATABASE_PATH=/app/data/pm.db
+
 COPY backend/pyproject.toml backend/README.md ./
 RUN uv sync --no-dev --no-install-project
 

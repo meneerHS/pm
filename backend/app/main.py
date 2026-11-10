@@ -1,9 +1,20 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from typing import AsyncIterator
+from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
-from app.auth import router as auth_router
+from app.auth import get_current_user, router as auth_router
+from app.db import get_board_for_user, init_db, update_board_for_user
+from app.models import BoardData
 
-app = FastAPI(title="Project Management MVP")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    init_db()
+    yield
+
+
+app = FastAPI(title="Project Management MVP", lifespan=lifespan)
 
 app.include_router(auth_router)
 
@@ -11,6 +22,19 @@ app.include_router(auth_router)
 @app.get("/api/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/board", response_model=BoardData)
+def get_board(username: str = Depends(get_current_user)) -> BoardData:
+    return get_board_for_user(username)
+
+
+@app.put("/api/board", response_model=BoardData)
+def save_board(
+    board: BoardData,
+    username: str = Depends(get_current_user),
+) -> BoardData:
+    return update_board_for_user(username, board)
 
 
 base_dir = Path(__file__).resolve().parent.parent

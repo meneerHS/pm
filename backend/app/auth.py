@@ -3,15 +3,12 @@ import hmac
 import os
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel
+from app.db import user_exists, verify_user_credentials
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 COOKIE_NAME = "pm_session"
 SECRET_KEY = os.environ.get("SESSION_SECRET", "pm-mvp-local-secret-key")
-
-VALID_USERS = {
-    "user": "password",
-}
 
 
 class LoginRequest(BaseModel):
@@ -37,7 +34,7 @@ def verify_session_token(token: str) -> str | None:
         username.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
-    if hmac.compare_digest(signature, expected) and username in VALID_USERS:
+    if hmac.compare_digest(signature, expected) and user_exists(username):
         return username
     return None
 
@@ -53,8 +50,7 @@ def get_current_user(pm_session: str | None = Cookie(default=None)) -> str:
 
 @router.post("/login")
 def login(payload: LoginRequest, response: Response) -> dict[str, str]:
-    expected_password = VALID_USERS.get(payload.username)
-    if not expected_password or payload.password != expected_password:
+    if not verify_user_credentials(payload.username, payload.password):
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
     token = create_session_token(payload.username)

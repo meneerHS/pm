@@ -114,12 +114,12 @@ Now update so that on first hitting `/`, you need to log in with dummy credentia
 Now propose a database schema for the Kanban, saving it as JSON. Document the database approach in `docs/` and get user sign off.
 
 ### Substeps
-- [ ] Create `docs/DATABASE.md` detailing the SQLite database design:
+- [x] Create `docs/DATABASE.md` detailing the SQLite database design:
   - Database file location: `data/pm.db` (configurable via `DATABASE_PATH` environment variable for testing).
   - `users` table: `id INTEGER PRIMARY KEY AUTOINCREMENT`, `username TEXT UNIQUE NOT NULL`, `password TEXT NOT NULL`, `created_at TEXT NOT NULL`.
   - `boards` table: `id INTEGER PRIMARY KEY AUTOINCREMENT`, `user_id INTEGER NOT NULL UNIQUE REFERENCES users(id)`, `board_json TEXT NOT NULL`, `updated_at TEXT NOT NULL`.
   - Explanation of JSON structure stored in `board_json` (matching `BoardData`: `columns` array and `cards` dictionary) and automatic seeding of the default `user` account and initial 5-column Kanban board on first startup.
-- [ ] Present `docs/DATABASE.md` to the user and wait for sign-off before proceeding to Part 6.
+- [x] Present `docs/DATABASE.md` to the user and wait for sign-off before proceeding to Part 6.
 
 ### Tests & Success Criteria
 - `docs/DATABASE.md` clearly specifies table definitions, JSON payload format, initialization behavior, and future multi-user support.
@@ -131,16 +131,16 @@ Now propose a database schema for the Kanban, saving it as JSON. Document the da
 Now add API routes to allow the backend to read and change the Kanban for a given user; test this thoroughly with backend unit tests. The database should be created if it doesn't exist.
 
 ### Substeps
-- [ ] Create `backend/app/db.py` using Python's built-in `sqlite3`:
+- [x] Create `backend/app/db.py` using Python's built-in `sqlite3`:
   - Auto-create parent directory and SQLite database file on startup if it does not exist.
   - Create `users` and `boards` tables (`CREATE TABLE IF NOT EXISTS`).
   - Seed default user (`username="user"`, `password="password"`) and default `initialData` board JSON if not present.
   - Provide helper functions `get_board_for_user(username)` and `update_board_for_user(username, board_data)`.
-- [ ] Create Pydantic models in `backend/app/models.py` for `Card`, `Column`, and `BoardData` to validate board payloads.
-- [ ] Add Kanban API routes in `backend/app/main.py`:
+- [x] Create Pydantic models in `backend/app/models.py` for `Card`, `Column`, and `BoardData` to validate board payloads.
+- [x] Add Kanban API routes in `backend/app/main.py`:
   - `GET /api/board`: Requires authenticated user; returns the user's `BoardData` JSON.
   - `PUT /api/board`: Requires authenticated user; validates incoming `BoardData` payload and saves it to SQLite for that user.
-- [ ] Update `backend/app/auth.py` so login verifies credentials against the `users` table in SQLite.
+- [x] Update `backend/app/auth.py` so login verifies credentials against the `users` table in SQLite.
 
 ### Tests
 - Backend unit tests (`backend/tests/test_board.py`) using an isolated temporary SQLite database (`tmp_path`):

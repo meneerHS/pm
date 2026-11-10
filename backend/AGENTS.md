@@ -7,10 +7,14 @@ Python 3.12+ FastAPI application managed with `uv`. Serves REST API endpoints un
 - `pyproject.toml`: Dependencies and `pytest` configuration managed by `uv`.
 - `app/`
   - `__init__.py`: Package marker.
-  - `main.py`: FastAPI application entrypoint, router registration, `/api/health` endpoint, and static file mount at `/`.
-  - `auth.py`: Session-cookie authentication (`/api/auth/login`, `/api/auth/logout`, `/api/auth/me`) and `get_current_user` dependency.
+  - `main.py`: FastAPI application entrypoint, database lifespan initialization, `/api/health`, `/api/board` (`GET`, `PUT`), and static file mount at `/`.
+  - `models.py`: Pydantic models (`Card`, `Column`, `BoardData`).
+  - `db.py`: SQLite database initialization, seeding, user credential verification, and per-user Kanban JSON read/write helpers (`get_board_for_user`, `update_board_for_user`).
+  - `auth.py`: Session-cookie authentication (`/api/auth/login`, `/api/auth/logout`, `/api/auth/me`) backed by the `users` table in SQLite.
 - `static/`
   - `index.html`: Fallback static HTML when running outside Docker; replaced by Next.js static export in Docker.
 - `tests/`
+  - `conftest.py`: Configures an isolated temporary SQLite database (`DATABASE_PATH`) per test.
   - `test_health.py`: Tests `/api/health` and static file serving at `/`.
   - `test_auth.py`: Tests login, session cookie verification, invalid credentials, and logout.
+  - `test_board.py`: Tests auto-creation of SQLite DB, `/api/board` CRUD persistence, payload validation, and multi-user board isolation.
