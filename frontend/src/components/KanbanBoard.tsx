@@ -13,6 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
+import { ChatSidebar } from "@/components/ChatSidebar";
 import { fetchBoard, saveBoard } from "@/lib/api";
 import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
 
@@ -27,6 +28,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
   const hasUserEditedRef = useRef(false);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [isChatOpen, setIsChatOpen] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -53,6 +55,13 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
     saveBoard(nextBoard).catch(() => {
       setSyncError("Failed to save changes to server.");
     });
+  };
+
+  const handleAIBoardUpdate = (updatedBoard: BoardData) => {
+    hasUserEditedRef.current = true;
+    boardRef.current = updatedBoard;
+    setBoard(updatedBoard);
+    setSyncError(null);
   };
 
   const sensors = useSensors(
@@ -187,6 +196,15 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
                 ))}
               </div>
 
+              <button
+                type="button"
+                onClick={() => setIsChatOpen((prev) => !prev)}
+                aria-expanded={isChatOpen}
+                className="rounded-full bg-[var(--secondary-purple)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:brightness-110"
+              >
+                {isChatOpen ? "Hide AI Assistant" : "AI Assistant"}
+              </button>
+
               {onLogout && (
                 <div className="flex items-center gap-2.5 rounded-full border border-[var(--stroke)] bg-[var(--surface)] py-1 pl-3.5 pr-1.5">
                   {username && (
@@ -213,35 +231,46 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
           )}
         </header>
 
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-        >
-          <section className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-5">
-            {board.columns.map((column) => (
-              <KanbanColumn
-                key={column.id}
-                column={column}
-                cards={column.cardIds
-                  .map((cardId) => board.cards[cardId])
-                  .filter(Boolean)}
-                onRename={handleRenameColumn}
-                onAddCard={handleAddCard}
-                onEditCard={handleEditCard}
-                onDeleteCard={handleDeleteCard}
-              />
-            ))}
-          </section>
-          <DragOverlay>
-            {activeCard ? (
-              <div className="w-[280px]">
-                <KanbanCardPreview card={activeCard} />
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1">
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCorners}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+            >
+              <section className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-5">
+                {board.columns.map((column) => (
+                  <KanbanColumn
+                    key={column.id}
+                    column={column}
+                    cards={column.cardIds
+                      .map((cardId) => board.cards[cardId])
+                      .filter(Boolean)}
+                    onRename={handleRenameColumn}
+                    onAddCard={handleAddCard}
+                    onEditCard={handleEditCard}
+                    onDeleteCard={handleDeleteCard}
+                  />
+                ))}
+              </section>
+              <DragOverlay>
+                {activeCard ? (
+                  <div className="w-[280px]">
+                    <KanbanCardPreview card={activeCard} />
+                  </div>
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          </div>
+
+          {isChatOpen && (
+            <ChatSidebar
+              onBoardUpdate={handleAIBoardUpdate}
+              onClose={() => setIsChatOpen(false)}
+            />
+          )}
+        </div>
       </main>
     </div>
   );

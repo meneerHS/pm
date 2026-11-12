@@ -235,14 +235,14 @@ Now extend the backend call so that it always calls the AI with the JSON of the 
 Now add a beautiful sidebar widget to the UI supporting full AI chat, and allowing the LLM (as it determines) to update the Kanban based on its Structured Outputs. If the AI updates the Kanban, then the UI should refresh automatically.
 
 ### Substeps
-- [ ] Create `frontend/src/components/ChatSidebar.tsx`:
+- [x] Create `frontend/src/components/ChatSidebar.tsx`:
   - Collapsible or persistent right-hand sidebar styled with the project color scheme (`--navy-dark`, `--primary-blue`, `--secondary-purple`, `--accent-yellow`, `--gray-text`).
   - Displays scrollable message history (user and assistant bubbles), loading indicator while waiting for the AI response, and message input form.
-- [ ] Integrate `ChatSidebar` into `KanbanBoard.tsx`:
+- [x] Integrate `ChatSidebar` into `KanbanBoard.tsx`:
   - Send user messages and conversation history to `POST /api/chat`.
   - Append the assistant reply to the chat history.
   - When the response includes an updated `board`, immediately update the `board` state in `KanbanBoard` so the UI reflects created, edited, or moved cards without requiring a manual page refresh.
-- [ ] Update `README.md` and `AGENTS.md` files if needed to reflect the completed MVP.
+- [x] Update `README.md` and `AGENTS.md` files if needed to reflect the completed MVP.
 
 ### Tests
 - Frontend unit tests (`ChatSidebar.test.tsx` & `KanbanBoard.test.tsx`):

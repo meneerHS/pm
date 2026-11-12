@@ -130,3 +130,40 @@ test("moves a card between columns and persists across logout and login", async 
   // Reset board back to clean initialData after test
   await page.request.put("/api/board", { data: initialData });
 });
+
+test("uses AI chat sidebar to create and move a card live on the board", async ({ page }) => {
+  await loginAndResetBoard(page);
+
+  const sidebar = page.getByTestId("chat-sidebar");
+  await expect(sidebar).toBeVisible();
+
+  const chatInput = sidebar.getByLabel("Ask AI assistant");
+  await chatInput.fill(
+    "Create a card titled 'AI E2E Card' with details 'Created from E2E' in the 'Done' column, and move 'Align roadmap themes' to the 'Review' column."
+  );
+
+  const chatResponsePromise = page.waitForResponse(
+    (res) => res.url().endsWith("/api/chat") && res.request().method() === "POST"
+  );
+  await sidebar.getByRole("button", { name: /send/i }).click();
+
+  const chatRes = await chatResponsePromise;
+  expect(chatRes.ok()).toBeTruthy();
+
+  await expect(sidebar.getByTestId("chat-message-assistant")).toBeVisible();
+  await expect(
+    page.getByTestId("column-col-done").getByText("AI E2E Card")
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("column-col-review").getByText("Align roadmap themes")
+  ).toBeVisible();
+
+  // Verify persistence across page reload
+  await page.reload();
+  await expect(
+    page.getByTestId("column-col-done").getByText("AI E2E Card")
+  ).toBeVisible();
+
+  // Reset board back to clean initialData after test
+  await page.request.put("/api/board", { data: initialData });
+});

@@ -102,4 +102,46 @@ describe("KanbanBoard", () => {
     const lastPutBody = JSON.parse(putCalls[putCalls.length - 1][1]?.body as string);
     expect(lastPutBody.cards["card-1"].title).toBe("Updated roadmap themes");
   });
+
+  it("updates the Kanban board live when the AI chat returns an updated board", async () => {
+    const aiBoard: BoardData = JSON.parse(JSON.stringify(initialData));
+    aiBoard.cards["card-ai"] = {
+      id: "card-ai",
+      title: "AI Generated Task",
+      details: "Created via AI sidebar.",
+    };
+    aiBoard.columns[4].cardIds.push("card-ai");
+
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/board" && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify(initialData), { status: 200 });
+      }
+      if (url === "/api/chat" && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            message: "Created AI Generated Task in Done.",
+            board: aiBoard,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    render(<KanbanBoard />);
+
+    const chatInput = screen.getByLabelText("Ask AI assistant");
+    await userEvent.type(chatInput, "Create AI Generated Task in Done");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Created AI Generated Task in Done.")
+      ).toBeInTheDocument();
+    });
+
+    const doneColumn = screen.getByTestId("column-col-done");
+    expect(within(doneColumn).getByText("AI Generated Task")).toBeInTheDocument();
+  });
 });

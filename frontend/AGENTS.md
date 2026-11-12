@@ -23,9 +23,11 @@ The frontend is a Next.js 16 (App Router) application using React 19, TypeScript
   - `KanbanCard.tsx`: Sortable card item (`useSortable`) displaying `card.title`, `card.details`, an inline edit form ("Edit"), and a "Remove" button.
   - `KanbanCardPreview.tsx`: Presentational card rendered inside `<DragOverlay>` while dragging.
   - `NewCardForm.tsx`: Toggleable form inside each column to add a new card with a required `title` and optional `details`.
-  - `KanbanBoard.test.tsx`: Vitest + Testing Library unit tests verifying rendering 5 columns, renaming a column, and adding/removing a card.
+  - `ChatSidebar.tsx`: Collapsible right-hand AI chat sidebar calling `POST /api/chat` with conversation history and propagating any structured board updates back to `KanbanBoard`.
+  - `ChatSidebar.test.tsx`: Unit tests verifying message sending, conversation history forwarding, live board update callbacks, and error display.
+  - `KanbanBoard.test.tsx`: Vitest + Testing Library unit tests verifying rendering 5 columns, renaming a column, adding/removing/editing cards, and live AI board updates.
 - `src/lib/`
-  - `api.ts`: Typed client functions for `/api/auth/*` (`getMe`, `login`, `logout`) and `/api/board` (`fetchBoard`, `saveBoard`).
+  - `api.ts`: Typed client functions for `/api/auth/*` (`getMe`, `login`, `logout`), `/api/board` (`fetchBoard`, `saveBoard`), and `/api/chat` (`sendChatMessage`).
   - `kanban.ts`: Defines `Card`, `Column`, and `BoardData` types, `initialData` (5 columns: Backlog, Discovery, In Progress, Review, Done; 8 seeded cards), `moveCard` (pure function for same-column reordering and cross-column transfers), and `createId`.
   - `kanban.test.ts`: Unit tests for `moveCard` (reordering within a column, moving between columns, dropping at the end of a column).
 - `src/test/`

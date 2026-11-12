@@ -1,5 +1,15 @@
 import type { BoardData } from "@/lib/kanban";
 
+export type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export type ChatResponse = {
+  message: string;
+  board: BoardData | null;
+};
+
 export async function getMe(): Promise<{ username: string } | null> {
   const response = await fetch("/api/auth/me");
   if (!response.ok) {
@@ -47,5 +57,27 @@ export async function saveBoard(board: BoardData): Promise<BoardData> {
   if (!response.ok) {
     throw new Error("Failed to save board");
   }
+  return response.json();
+}
+
+export async function sendChatMessage(
+  message: string,
+  history: ChatMessage[] = []
+): Promise<ChatResponse> {
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, history }),
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : "Failed to get AI response"
+    );
+  }
+
   return response.json();
 }
