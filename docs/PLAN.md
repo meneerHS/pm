@@ -186,8 +186,8 @@ Now have the frontend actually use the backend API, so that the app is a proper 
 Now allow the backend to make an AI call via OpenRouter. Test connectivity with a simple "2+2" test and ensure the AI call is working.
 
 ### Substeps
-- [ ] Create `backend/app/ai.py` to load `OPENROUTER_API_KEY` from `.env` (using `python-dotenv`) and call OpenRouter's chat completions endpoint (`https://openrouter.ai/api/v1/chat/completions`) using `httpx` with model `openai/gpt-oss-120b`.
-- [ ] Add a connectivity test function and endpoint (`POST /api/ai/test` or internal helper) that sends a simple prompt (`"What is 2+2? Reply with just the number."`).
+- [x] Create `backend/app/ai.py` to load `OPENROUTER_API_KEY` from `.env` (using `python-dotenv`) and call OpenRouter's chat completions endpoint (`https://openrouter.ai/api/v1/chat/completions`) using `httpx` with model `openai/gpt-oss-120b`.
+- [x] Add a connectivity test function and endpoint (`POST /api/ai/test` or internal helper) that sends a simple prompt (`"What is 2+2? Reply with just the number."`).
 
 ### Tests
 - Backend unit tests (`backend/tests/test_ai.py`):
