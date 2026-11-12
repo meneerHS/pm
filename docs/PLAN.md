@@ -203,15 +203,15 @@ Now allow the backend to make an AI call via OpenRouter. Test connectivity with 
 Now extend the backend call so that it always calls the AI with the JSON of the Kanban board, plus the user's question (and conversation history). The AI should respond with Structured Outputs that includes the response to the user and optionally an update to the Kanban. Test thoroughly.
 
 ### Substeps
-- [ ] Define Pydantic schemas in `backend/app/models.py`:
+- [x] Define Pydantic schemas in `backend/app/models.py`:
   - `ChatMessage`: `role` (`"user"` | `"assistant"`), `content` (`str`).
   - `ChatRequest`: `message` (`str`), `history` (`list[ChatMessage] = []`).
   - `AIResponse`: `message` (`str` - conversational reply to the user) and `board` (`BoardData | None = None` - full updated Kanban board when the user asks to create, edit, move, or delete cards/columns, or `null` when no board modification is needed).
-- [ ] Update `backend/app/ai.py` to send:
+- [x] Update `backend/app/ai.py` to send:
   - System prompt containing instructions and the current user's `BoardData` JSON.
   - Conversation history + new user message.
   - `response_format` using JSON Schema / Structured Outputs matching `AIResponse`.
-- [ ] Add `POST /api/chat` in `backend/app/main.py`:
+- [x] Add `POST /api/chat` in `backend/app/main.py`:
   - Requires authenticated user.
   - Loads current board from SQLite.
   - Calls the AI with current board, conversation history, and user message.
