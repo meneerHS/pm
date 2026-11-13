@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -14,8 +14,8 @@ import {
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { ChatSidebar } from "@/components/ChatSidebar";
-import { fetchBoard, saveBoard } from "@/lib/api";
-import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
+import { fetchBoard, saveBoard, UnauthorizedError } from "@/lib/api";
+import { createId, moveCard, type BoardData } from "@/lib/kanban";
 
 type KanbanBoardProps = {
   username?: string;
@@ -23,42 +23,66 @@ type KanbanBoardProps = {
 };
 
 export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
-  const [board, setBoard] = useState<BoardData>(() => initialData);
-  const boardRef = useRef<BoardData>(initialData);
-  const hasUserEditedRef = useRef(false);
+  const [board, setBoard] = useState<BoardData | null>(null);
+  const boardRef = useRef<BoardData | null>(null);
+  const [isLoadingBoard, setIsLoadingBoard] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(true);
+  const [isAiBusy, setIsAiBusy] = useState(false);
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const isMountedRef = useRef(true);
+
+  const loadBoard = useCallback(async () => {
+    setIsLoadingBoard(true);
+    setLoadError(null);
+    try {
+      const data = await fetchBoard();
+      if (!isMountedRef.current) return;
+      boardRef.current = data;
+      setBoard(data);
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      if (err instanceof UnauthorizedError) {
+        onLogout?.();
+        return;
+      }
+      setLoadError("Failed to load board from server.");
+    } finally {
+      if (isMountedRef.current) {
+        setIsLoadingBoard(false);
+      }
+    }
+  }, [onLogout]);
 
   useEffect(() => {
-    let active = true;
-    fetchBoard()
-      .then((data) => {
-        if (!active || hasUserEditedRef.current) return;
-        boardRef.current = data;
-        setBoard(data);
-      })
-      .catch(() => {
-        // Keep current board state if offline or running in isolated unit test
-      });
+    isMountedRef.current = true;
+    void loadBoard();
     return () => {
-      active = false;
+      isMountedRef.current = false;
     };
-  }, []);
+  }, [loadBoard]);
 
   const applyBoardUpdate = (updater: (prev: BoardData) => BoardData) => {
-    hasUserEditedRef.current = true;
+    if (!boardRef.current || isAiBusy) return;
     const nextBoard = updater(boardRef.current);
     boardRef.current = nextBoard;
     setBoard(nextBoard);
     setSyncError(null);
-    saveBoard(nextBoard).catch(() => {
-      setSyncError("Failed to save changes to server.");
-    });
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => {})
+      .then(() => saveBoard(nextBoard))
+      .catch((err) => {
+        if (err instanceof UnauthorizedError) {
+          onLogout?.();
+          return;
+        }
+        setSyncError("Failed to save changes to server.");
+      });
   };
 
   const handleAIBoardUpdate = (updatedBoard: BoardData) => {
-    hasUserEditedRef.current = true;
     boardRef.current = updatedBoard;
     setBoard(updatedBoard);
     setSyncError(null);
@@ -70,9 +94,10 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
     })
   );
 
-  const cardsById = useMemo(() => board.cards, [board.cards]);
+  const cardsById = useMemo(() => board?.cards ?? {}, [board]);
 
   const handleDragStart = (event: DragStartEvent) => {
+    if (isAiBusy) return;
     setActiveCardId(event.active.id as string);
   };
 
@@ -80,7 +105,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
     const { active, over } = event;
     setActiveCardId(null);
 
-    if (!over || active.id === over.id) {
+    if (isAiBusy || !over || active.id === over.id) {
       return;
     }
 
@@ -105,7 +130,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
       ...prev,
       cards: {
         ...prev.cards,
-        [id]: { id, title, details: details || "No details yet." },
+        [id]: { id, title, details },
       },
       columns: prev.columns.map((column) =>
         column.id === columnId
@@ -128,7 +153,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
           [cardId]: {
             ...existing,
             title,
-            details: details || "No details yet.",
+            details,
           },
         },
       };
@@ -151,6 +176,44 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
       ),
     }));
   };
+
+  if (isLoadingBoard) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--surface)] text-sm font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]">
+        Loading board...
+      </div>
+    );
+  }
+
+  if (loadError || !board) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--surface)] px-6">
+        <div className="w-full max-w-md rounded-2xl border border-[var(--stroke)] bg-white p-6 text-center shadow-[0_8px_24px_rgba(3,33,71,0.06)]">
+          <p role="alert" className="text-sm font-semibold text-red-700">
+            {loadError || "Unable to load board."}
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void loadBoard()}
+              className="rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110"
+            >
+              Retry
+            </button>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold text-[var(--navy-dark)] transition hover:text-[var(--primary-blue)]"
+              >
+                Log out
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const activeCard = activeCardId ? cardsById[activeCardId] : null;
   const totalCards = Object.keys(board.cards).length;
@@ -251,6 +314,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
                     onAddCard={handleAddCard}
                     onEditCard={handleEditCard}
                     onDeleteCard={handleDeleteCard}
+                    disabled={isAiBusy}
                   />
                 ))}
               </section>
@@ -264,12 +328,13 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
             </DndContext>
           </div>
 
-          {isChatOpen && (
-            <ChatSidebar
-              onBoardUpdate={handleAIBoardUpdate}
-              onClose={() => setIsChatOpen(false)}
-            />
-          )}
+          <ChatSidebar
+            isOpen={isChatOpen}
+            onLoadingChange={setIsAiBusy}
+            onUnauthorized={onLogout}
+            onBoardUpdate={handleAIBoardUpdate}
+            onClose={() => setIsChatOpen(false)}
+          />
         </div>
       </main>
     </div>

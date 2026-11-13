@@ -1,12 +1,20 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { initialData, type BoardData } from "@/lib/kanban";
 
-const getFirstColumn = () => screen.getAllByTestId(/column-/i)[0];
+const getFirstColumn = async () => (await screen.findAllByTestId(/column-/i))[0];
 
-let fetchSpy: ReturnType<typeof vi.spyOn>;
+let fetchSpy: MockInstance<typeof fetch>;
 
 beforeEach(() => {
   const clonedInitial: BoardData = JSON.parse(JSON.stringify(initialData));
@@ -29,29 +37,48 @@ afterEach(() => {
 describe("KanbanBoard", () => {
   it("loads the board from GET /api/board and renders five columns", async () => {
     render(<KanbanBoard />);
-    expect(screen.getAllByTestId(/column-/i)).toHaveLength(5);
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith("/api/board");
-    });
+    expect(await screen.findAllByTestId(/column-/i)).toHaveLength(5);
+    expect(fetchSpy).toHaveBeenCalledWith("/api/board");
   });
 
-  it("renames a column and persists to PUT /api/board", async () => {
+  it("shows an error instead of demo data when GET /api/board fails", async () => {
+    fetchSpy.mockResolvedValueOnce(new Response("Server error", { status: 500 }));
     render(<KanbanBoard />);
-    const column = getFirstColumn();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Failed to load board from server."
+    );
+    expect(screen.queryByText("Align roadmap themes")).not.toBeInTheDocument();
+  });
+
+  it("renames a column on blur and persists once to PUT /api/board", async () => {
+    render(<KanbanBoard />);
+    const column = await getFirstColumn();
     const input = within(column).getByLabelText("Column title");
     await userEvent.clear(input);
     await userEvent.type(input, "New Name");
     expect(input).toHaveValue("New Name");
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/board",
-      expect.objectContaining({ method: "PUT" })
+    const putsBeforeBlur = fetchSpy.mock.calls.filter(
+      ([url, init]) => url === "/api/board" && init?.method === "PUT"
     );
+    expect(putsBeforeBlur).toHaveLength(0);
+
+    await userEvent.tab();
+
+    await waitFor(() => {
+      const putsAfterBlur = fetchSpy.mock.calls.filter(
+        ([url, init]) => url === "/api/board" && init?.method === "PUT"
+      );
+      expect(putsAfterBlur).toHaveLength(1);
+      const body = JSON.parse(putsAfterBlur[0][1]?.body as string);
+      expect(body.columns[0].title).toBe("New Name");
+    });
   });
 
   it("adds and removes a card and persists to PUT /api/board", async () => {
     render(<KanbanBoard />);
-    const column = getFirstColumn();
+    const column = await getFirstColumn();
     const addButton = within(column).getByRole("button", {
       name: /add a card/i,
     });
@@ -76,7 +103,7 @@ describe("KanbanBoard", () => {
 
   it("edits an existing card and persists to PUT /api/board", async () => {
     render(<KanbanBoard />);
-    const column = getFirstColumn();
+    const column = await getFirstColumn();
     const editButton = within(column).getByRole("button", {
       name: /edit align roadmap themes/i,
     });
@@ -95,12 +122,14 @@ describe("KanbanBoard", () => {
     expect(within(column).getByText("Updated roadmap themes")).toBeInTheDocument();
     expect(within(column).getByText("Updated quarterly metrics.")).toBeInTheDocument();
 
-    const putCalls = fetchSpy.mock.calls.filter(
-      ([url, init]) => url === "/api/board" && init?.method === "PUT"
-    );
-    expect(putCalls.length).toBeGreaterThan(0);
-    const lastPutBody = JSON.parse(putCalls[putCalls.length - 1][1]?.body as string);
-    expect(lastPutBody.cards["card-1"].title).toBe("Updated roadmap themes");
+    await waitFor(() => {
+      const putCalls = fetchSpy.mock.calls.filter(
+        ([url, init]) => url === "/api/board" && init?.method === "PUT"
+      );
+      expect(putCalls.length).toBeGreaterThan(0);
+      const lastPutBody = JSON.parse(putCalls[putCalls.length - 1][1]?.body as string);
+      expect(lastPutBody.cards["card-1"].title).toBe("Updated roadmap themes");
+    });
   });
 
   it("updates the Kanban board live when the AI chat returns an updated board", async () => {
@@ -130,6 +159,7 @@ describe("KanbanBoard", () => {
     });
 
     render(<KanbanBoard />);
+    await screen.findAllByTestId(/column-/i);
 
     const chatInput = screen.getByLabelText("Ask AI assistant");
     await userEvent.type(chatInput, "Create AI Generated Task in Done");

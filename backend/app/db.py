@@ -1,8 +1,10 @@
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Iterator
 from app.models import BoardData
 
 INITIAL_BOARD_DATA: dict = {
@@ -57,6 +59,10 @@ INITIAL_BOARD_DATA: dict = {
     },
 }
 
+EXPECTED_COLUMN_IDS: list[str] = [col["id"] for col in INITIAL_BOARD_DATA["columns"]]
+
+_initialized_dbs: set[Path] = set()
+
 
 def get_db_path() -> Path:
     env_path = os.environ.get("DATABASE_PATH")
@@ -69,13 +75,18 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
+@contextmanager
+def get_connection(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
     target = db_path or get_db_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def _create_tables(target: Path) -> None:
@@ -101,13 +112,20 @@ def _create_tables(target: Path) -> None:
             );
             """
         )
-        conn.commit()
 
 
 def init_db(db_path: Path | None = None) -> None:
-    target = db_path or get_db_path()
+    target = (db_path or get_db_path()).resolve()
     _create_tables(target)
     ensure_user_with_board("user", "password", db_path=target)
+    _initialized_dbs.add(target)
+
+
+def _ensure_initialized(db_path: Path | None = None) -> Path:
+    target = (db_path or get_db_path()).resolve()
+    if target not in _initialized_dbs or not target.exists():
+        init_db(target)
+    return target
 
 
 def ensure_user_with_board(
@@ -141,7 +159,6 @@ def ensure_user_with_board(
                 "INSERT INTO boards (user_id, board_json, updated_at) VALUES (?, ?, ?)",
                 (user_id, json.dumps(INITIAL_BOARD_DATA), now),
             )
-        conn.commit()
         return user_id
 
 
@@ -150,8 +167,7 @@ def verify_user_credentials(
     password: str,
     db_path: Path | None = None,
 ) -> bool:
-    target = db_path or get_db_path()
-    init_db(target)
+    target = _ensure_initialized(db_path)
     with get_connection(target) as conn:
         row = conn.execute(
             "SELECT password FROM users WHERE username = ?",
@@ -161,8 +177,7 @@ def verify_user_credentials(
 
 
 def user_exists(username: str, db_path: Path | None = None) -> bool:
-    target = db_path or get_db_path()
-    init_db(target)
+    target = _ensure_initialized(db_path)
     with get_connection(target) as conn:
         row = conn.execute(
             "SELECT 1 FROM users WHERE username = ?",
@@ -175,8 +190,7 @@ def get_board_for_user(
     username: str,
     db_path: Path | None = None,
 ) -> BoardData:
-    target = db_path or get_db_path()
-    init_db(target)
+    target = _ensure_initialized(db_path)
     with get_connection(target) as conn:
         row = conn.execute(
             """
@@ -197,8 +211,7 @@ def update_board_for_user(
     board: BoardData,
     db_path: Path | None = None,
 ) -> BoardData:
-    target = db_path or get_db_path()
-    init_db(target)
+    target = _ensure_initialized(db_path)
     now = _now_iso()
     with get_connection(target) as conn:
         user_row = conn.execute(
@@ -211,5 +224,4 @@ def update_board_for_user(
             "UPDATE boards SET board_json = ?, updated_at = ? WHERE user_id = ?",
             (board.model_dump_json(), now, int(user_row["id"])),
         )
-        conn.commit()
     return board

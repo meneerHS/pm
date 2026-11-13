@@ -6,11 +6,10 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import HTTPException, status
 from pydantic import ValidationError
-from app.models import AIResponse, BoardData, ChatMessage
+from app.models import AIResponse, BoardData, ChatMessage, validate_fixed_columns
 
 ROOT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 load_dotenv(ROOT_ENV_PATH)
-load_dotenv()
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODEL = "openai/gpt-oss-120b"
@@ -51,13 +50,13 @@ def _post_openrouter(payload: dict[str, Any]) -> str:
             timeout=60.0,
         )
         response.raise_for_status()
-    except httpx.HTTPError as exc:
+        data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"OpenRouter request failed: {exc}",
         ) from exc
 
-    data = response.json()
     try:
         content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
@@ -77,7 +76,7 @@ def call_openrouter(prompt: str) -> str:
     return _post_openrouter(payload)
 
 
-def test_ai_connectivity() -> str:
+def check_ai_connectivity() -> str:
     return call_openrouter(CONNECTIVITY_PROMPT)
 
 
@@ -96,22 +95,10 @@ def build_system_prompt(board: BoardData) -> str:
         "2. If the user asks a question or makes a comment that does NOT require modifying the board, set \"board\" to null.\n"
         "3. If the user asks to create, edit, move, or delete one or more cards (or rename columns), set \"board\" to the FULL updated Kanban board object.\n"
         "4. The board's column IDs and column order are fixed and MUST NOT be added, removed, or reordered. Only column titles and cardIds may change.\n"
-        "5. Every ID in any column's cardIds list MUST exist in the cards dictionary with a matching id field, and a card may only belong to one column at a time. If details are not provided for a new card, use \"\".\n"
+        "5. Every ID in any column's cardIds list MUST exist in the cards dictionary with a matching id field. When moving a card to another column, you MUST remove its ID from the source column's cardIds and add it to the target column's cardIds so each card appears in only one column. If details are not provided for a new card, use \"\".\n"
         "6. Output raw JSON only, with no markdown code fences.\n\n"
         f"Current Kanban board JSON:\n{board_json}"
     )
-
-
-def _strip_code_fences(raw: str) -> str:
-    text = raw.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
-    return text
 
 
 def chat_with_ai(
@@ -133,24 +120,32 @@ def chat_with_ai(
         "response_format": AI_RESPONSE_JSON_SCHEMA,
     }
 
-    raw_content = _post_openrouter(payload)
-    cleaned_content = _strip_code_fences(raw_content)
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        raw_content = _post_openrouter(payload)
+        try:
+            ai_response = AIResponse.model_validate_json(raw_content)
+            if ai_response.board is not None:
+                validate_fixed_columns(
+                    ai_response.board,
+                    [col.id for col in board.columns],
+                )
+            return ai_response
+        except (ValidationError, ValueError) as exc:
+            last_exc = exc
+            if attempt == 0:
+                messages.append({"role": "assistant", "content": raw_content})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Your previous JSON response failed validation: {exc}. "
+                            "Fix the JSON and return a valid response."
+                        ),
+                    }
+                )
 
-    try:
-        ai_response = AIResponse.model_validate_json(cleaned_content)
-    except ValidationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"AI returned invalid structured output: {exc}",
-        ) from exc
-
-    if ai_response.board is not None:
-        expected_col_ids = [col.id for col in board.columns]
-        returned_col_ids = [col.id for col in ai_response.board.columns]
-        if returned_col_ids != expected_col_ids:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="AI attempted to modify fixed column IDs",
-            )
-
-    return ai_response
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"AI returned invalid structured output: {last_exc}",
+    ) from last_exc

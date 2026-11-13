@@ -120,4 +120,33 @@ describe("ChatSidebar", () => {
       );
     });
   });
+
+  it("preserves chat messages when hidden and reopened", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          message: "Kept in history.",
+          board: null,
+        }),
+        { status: 200 }
+      )
+    );
+
+    const { rerender } = render(<ChatSidebar isOpen={true} />);
+
+    await userEvent.type(screen.getByLabelText("Ask AI assistant"), "Remember me");
+    await userEvent.click(screen.getByRole("button", { name: /send/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Kept in history.")).toBeInTheDocument();
+    });
+
+    rerender(<ChatSidebar isOpen={false} />);
+    expect(screen.getByTestId("chat-sidebar")).toHaveClass("hidden");
+
+    rerender(<ChatSidebar isOpen={true} />);
+    expect(screen.getByTestId("chat-sidebar")).not.toHaveClass("hidden");
+    expect(screen.getByText("Remember me")).toBeInTheDocument();
+    expect(screen.getByText("Kept in history.")).toBeInTheDocument();
+  });
 });

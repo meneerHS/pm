@@ -11,7 +11,7 @@ export const KanbanCardPreview = ({ card }: KanbanCardPreviewProps) => (
       {card.title}
     </h4>
     <p className="mt-1.5 break-words text-[13px] leading-relaxed text-[var(--gray-text)]">
-      {card.details}
+      {card.details || "No details yet."}
     </p>
   </article>
 );

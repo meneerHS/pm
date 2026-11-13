@@ -10,6 +10,12 @@ export type ChatResponse = {
   board: BoardData | null;
 };
 
+export class UnauthorizedError extends Error {
+  constructor() {
+    super("Session expired. Please sign in again.");
+  }
+}
+
 export async function getMe(): Promise<{ username: string } | null> {
   const response = await fetch("/api/auth/me");
   if (!response.ok) {
@@ -42,6 +48,9 @@ export async function logout(): Promise<void> {
 
 export async function fetchBoard(): Promise<BoardData> {
   const response = await fetch("/api/board");
+  if (response.status === 401) {
+    throw new UnauthorizedError();
+  }
   if (!response.ok) {
     throw new Error("Failed to load board");
   }
@@ -54,6 +63,9 @@ export async function saveBoard(board: BoardData): Promise<BoardData> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(board),
   });
+  if (response.status === 401) {
+    throw new UnauthorizedError();
+  }
   if (!response.ok) {
     throw new Error("Failed to save board");
   }
@@ -70,6 +82,9 @@ export async function sendChatMessage(
     body: JSON.stringify({ message, history }),
   });
 
+  if (response.status === 401) {
+    throw new UnauthorizedError();
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(

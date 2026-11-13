@@ -79,6 +79,7 @@ def test_ai_test_endpoint_requires_auth_and_handles_missing_key(
         assert missing_key_res.status_code == 500
 
 
+@pytest.mark.live
 def test_live_openrouter_connectivity() -> None:
     with TestClient(app) as client:
         login_res = client.post(

@@ -18,8 +18,8 @@ WORKDIR /app
 
 ENV DATABASE_PATH=/app/data/pm.db
 
-COPY backend/pyproject.toml backend/README.md ./
-RUN uv sync --no-dev --no-install-project
+COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
+RUN uv sync --locked --no-dev --no-install-project
 
 COPY backend/app ./app
 COPY --from=frontend-builder /frontend/out ./static
@@ -28,4 +28,4 @@ RUN mkdir -p /app/data
 
 EXPOSE 8000
 
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uv", "run", "--no-dev", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

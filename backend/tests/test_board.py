@@ -72,6 +72,12 @@ def test_put_board_validates_payload() -> None:
         invalid_res = client.put("/api/board", json={"columns": "not-a-list"})
         assert invalid_res.status_code == 422
 
+        altered_cols = client.put(
+            "/api/board",
+            json={"columns": [{"id": "col-backlog", "title": "Backlog", "cardIds": []}], "cards": {}},
+        )
+        assert altered_cols.status_code == 422
+
 
 def test_multi_user_board_isolation() -> None:
     ensure_user_with_board("alice", "alicepass")

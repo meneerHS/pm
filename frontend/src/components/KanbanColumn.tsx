@@ -1,3 +1,4 @@
+import { useState } from "react";
 import clsx from "clsx";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -12,6 +13,7 @@ type KanbanColumnProps = {
   onAddCard: (columnId: string, title: string, details: string) => void;
   onEditCard?: (cardId: string, title: string, details: string) => void;
   onDeleteCard: (columnId: string, cardId: string) => void;
+  disabled?: boolean;
 };
 
 export const KanbanColumn = ({
@@ -21,8 +23,22 @@ export const KanbanColumn = ({
   onAddCard,
   onEditCard,
   onDeleteCard,
+  disabled = false,
 }: KanbanColumnProps) => {
-  const { setNodeRef, isOver } = useDroppable({ id: column.id });
+  const { setNodeRef, isOver } = useDroppable({ id: column.id, disabled });
+  const [editingTitle, setEditingTitle] = useState<string | null>(null);
+
+  const commitRename = () => {
+    if (disabled) {
+      setEditingTitle(null);
+      return;
+    }
+    const trimmed = (editingTitle ?? column.title).trim();
+    setEditingTitle(null);
+    if (trimmed && trimmed !== column.title) {
+      onRename(column.id, trimmed);
+    }
+  };
 
   return (
     <section
@@ -37,9 +53,20 @@ export const KanbanColumn = ({
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--accent-yellow)]" />
           <input
-            value={column.title}
-            onChange={(event) => onRename(column.id, event.target.value)}
-            className="w-full min-w-0 rounded-lg bg-transparent px-1.5 py-0.5 font-display text-base font-bold text-[var(--navy-dark)] outline-none transition hover:bg-white/60 focus:bg-white focus:ring-1 focus:ring-[var(--primary-blue)]"
+            value={editingTitle ?? column.title}
+            disabled={disabled}
+            onFocus={() => setEditingTitle(column.title)}
+            onChange={(event) => setEditingTitle(event.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              } else if (event.key === "Escape") {
+                setEditingTitle(null);
+                event.currentTarget.blur();
+              }
+            }}
+            className="w-full min-w-0 rounded-lg bg-transparent px-1.5 py-0.5 font-display text-base font-bold text-[var(--navy-dark)] outline-none transition hover:bg-white/60 focus:bg-white focus:ring-1 focus:ring-[var(--primary-blue)] disabled:cursor-not-allowed disabled:opacity-60"
             aria-label="Column title"
           />
         </div>
@@ -56,6 +83,7 @@ export const KanbanColumn = ({
               card={card}
               onEdit={onEditCard}
               onDelete={(cardId) => onDeleteCard(column.id, cardId)}
+              disabled={disabled}
             />
           ))}
         </SortableContext>
@@ -68,6 +96,7 @@ export const KanbanColumn = ({
 
       <NewCardForm
         onAdd={(title, details) => onAddCard(column.id, title, details)}
+        disabled={disabled}
       />
     </section>
   );

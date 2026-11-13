@@ -1,20 +1,41 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import clsx from "clsx";
-import { sendChatMessage, type ChatMessage } from "@/lib/api";
+import {
+  sendChatMessage,
+  UnauthorizedError,
+  type ChatMessage,
+} from "@/lib/api";
 import type { BoardData } from "@/lib/kanban";
 
 type ChatSidebarProps = {
+  isOpen?: boolean;
   onBoardUpdate?: (board: BoardData) => void;
+  onLoadingChange?: (isLoading: boolean) => void;
+  onUnauthorized?: () => void;
   onClose?: () => void;
 };
 
-export const ChatSidebar = ({ onBoardUpdate, onClose }: ChatSidebarProps) => {
+export const ChatSidebar = ({
+  isOpen = true,
+  onBoardUpdate,
+  onLoadingChange,
+  onUnauthorized,
+  onClose,
+}: ChatSidebarProps) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages, isLoading]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -30,6 +51,7 @@ export const ChatSidebar = ({ onBoardUpdate, onClose }: ChatSidebarProps) => {
     setInput("");
     setError(null);
     setIsLoading(true);
+    onLoadingChange?.(true);
 
     try {
       const response = await sendChatMessage(trimmed, historySnapshot);
@@ -41,11 +63,16 @@ export const ChatSidebar = ({ onBoardUpdate, onClose }: ChatSidebarProps) => {
         onBoardUpdate?.(response.board);
       }
     } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        onUnauthorized?.();
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Failed to get AI response"
       );
     } finally {
       setIsLoading(false);
+      onLoadingChange?.(false);
     }
   };
 
@@ -53,7 +80,11 @@ export const ChatSidebar = ({ onBoardUpdate, onClose }: ChatSidebarProps) => {
     <aside
       data-testid="chat-sidebar"
       aria-label="AI Chat Sidebar"
-      className="flex h-[680px] w-full flex-col rounded-2xl border border-[var(--stroke)] bg-white/95 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur lg:w-[340px] lg:shrink-0"
+      aria-hidden={!isOpen}
+      className={clsx(
+        "flex h-[680px] w-full flex-col rounded-2xl border border-[var(--stroke)] bg-white/95 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur lg:w-[340px] lg:shrink-0",
+        !isOpen && "hidden"
+      )}
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--stroke)] px-4 py-3.5">
         <div className="flex items-center gap-2.5">
@@ -80,6 +111,7 @@ export const ChatSidebar = ({ onBoardUpdate, onClose }: ChatSidebarProps) => {
       </div>
 
       <div
+        ref={messagesContainerRef}
         data-testid="chat-messages"
         className="flex-1 space-y-3 overflow-y-auto p-4"
       >

@@ -1,6 +1,10 @@
+import os from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8000";
+const port = process.env.PLAYWRIGHT_PORT || "8001";
+const baseURL = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${port}`;
+const e2eDbPath = path.join(os.tmpdir(), "pm-mvp-playwright-e2e.db");
 
 export default defineConfig({
   testDir: "./tests",
@@ -13,11 +17,14 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command:
-      "uv run --project ../backend uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir ../backend",
+    command: `uv run --project ../backend uvicorn app.main:app --host 127.0.0.1 --port ${port} --app-dir ../backend`,
     url: `${baseURL}/api/health`,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120_000,
+    env: {
+      ...process.env,
+      DATABASE_PATH: e2eDbPath,
+    },
   },
   projects: [
     {

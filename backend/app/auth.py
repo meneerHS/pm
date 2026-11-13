@@ -1,6 +1,8 @@
 import hashlib
 import hmac
 import os
+import secrets
+import time
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel
 from app.db import user_exists, verify_user_credentials
@@ -8,7 +10,8 @@ from app.db import user_exists, verify_user_credentials
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 COOKIE_NAME = "pm_session"
-SECRET_KEY = os.environ.get("SESSION_SECRET", "pm-mvp-local-secret-key")
+SESSION_TTL_SECONDS = 60 * 60 * 24
+SECRET_KEY = os.environ.get("SESSION_SECRET") or secrets.token_hex(32)
 
 
 class LoginRequest(BaseModel):
@@ -16,22 +19,36 @@ class LoginRequest(BaseModel):
     password: str
 
 
-def create_session_token(username: str) -> str:
+def create_session_token(
+    username: str,
+    ttl_seconds: int = SESSION_TTL_SECONDS,
+) -> str:
+    expires_at = int(time.time()) + ttl_seconds
+    payload = f"{username}:{expires_at}"
     signature = hmac.new(
         SECRET_KEY.encode("utf-8"),
-        username.encode("utf-8"),
+        payload.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
-    return f"{username}:{signature}"
+    return f"{payload}:{signature}"
 
 
 def verify_session_token(token: str) -> str | None:
-    if ":" not in token:
+    parts = token.split(":", 2)
+    if len(parts) != 3:
         return None
-    username, signature = token.split(":", 1)
+    username, expires_str, signature = parts
+    try:
+        expires_at = int(expires_str)
+    except ValueError:
+        return None
+    if expires_at <= int(time.time()):
+        return None
+
+    payload = f"{username}:{expires_at}"
     expected = hmac.new(
         SECRET_KEY.encode("utf-8"),
-        username.encode("utf-8"),
+        payload.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
     if hmac.compare_digest(signature, expected) and user_exists(username):
@@ -59,6 +76,7 @@ def login(payload: LoginRequest, response: Response) -> dict[str, str]:
         value=token,
         httponly=True,
         samesite="lax",
+        max_age=SESSION_TTL_SECONDS,
         path="/",
     )
     return {"username": payload.username}

@@ -134,6 +134,32 @@ test("moves a card between columns and persists across logout and login", async 
 test("uses AI chat sidebar to create and move a card live on the board", async ({ page }) => {
   await loginAndResetBoard(page);
 
+  if (!process.env.RUN_LIVE_AI_E2E) {
+    const updatedBoard = JSON.parse(JSON.stringify(initialData));
+    updatedBoard.cards["card-e2e"] = {
+      id: "card-e2e",
+      title: "AI E2E Card",
+      details: "Created from E2E",
+    };
+    updatedBoard.columns[0].cardIds = updatedBoard.columns[0].cardIds.filter(
+      (id: string) => id !== "card-1"
+    );
+    updatedBoard.columns[3].cardIds.push("card-1");
+    updatedBoard.columns[4].cardIds.push("card-e2e");
+
+    await page.route("**/api/chat", async (route) => {
+      await page.request.put("/api/board", { data: updatedBoard });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          message: "Created 'AI E2E Card' in Done and moved 'Align roadmap themes' to Review.",
+          board: updatedBoard,
+        }),
+      });
+    });
+  }
+
   const sidebar = page.getByTestId("chat-sidebar");
   await expect(sidebar).toBeVisible();
 

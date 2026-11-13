@@ -1,12 +1,12 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from app.ai import chat_with_ai, test_ai_connectivity
+from app.ai import chat_with_ai, check_ai_connectivity
 from app.auth import get_current_user, router as auth_router
 from app.db import get_board_for_user, init_db, update_board_for_user
-from app.models import AIResponse, BoardData, ChatRequest
+from app.models import AIResponse, BoardData, ChatRequest, validate_fixed_columns
 
 
 @asynccontextmanager
@@ -35,6 +35,10 @@ def save_board(
     board: BoardData,
     username: str = Depends(get_current_user),
 ) -> BoardData:
+    try:
+        validate_fixed_columns(board)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return update_board_for_user(username, board)
 
 
@@ -42,7 +46,7 @@ def save_board(
 def ai_connectivity_test(
     _: str = Depends(get_current_user),
 ) -> dict[str, str]:
-    return {"response": test_ai_connectivity()}
+    return {"response": check_ai_connectivity()}
 
 
 @app.post("/api/chat", response_model=AIResponse)

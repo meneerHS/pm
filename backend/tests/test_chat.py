@@ -132,26 +132,17 @@ def test_chat_mocked_question_does_not_modify_board(
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-secret-key")
     captured: dict[str, Any] = {}
 
-    def fake_post(
-        url: str,
-        *,
-        headers: dict[str, str],
-        json: dict[str, Any],
-        timeout: float,
-    ) -> DummyResponse:
+    def fake_post(url: str, **kwargs: Any) -> DummyResponse:
         captured["url"] = url
-        captured["headers"] = headers
-        captured["json"] = json
+        captured["headers"] = kwargs["headers"]
+        captured["json"] = kwargs["json"]
         ai_reply = {
             "message": "There are 2 cards in Backlog.",
             "board": None,
         }
         return DummyResponse(
-            {"choices": [{"message": {"content": json_dumps(ai_reply)}}]}
+            {"choices": [{"message": {"content": json.dumps(ai_reply)}}]}
         )
-
-    def json_dumps(obj: Any) -> str:
-        return json.dumps(obj)
 
     monkeypatch.setattr(httpx, "post", fake_post)
 
@@ -214,22 +205,14 @@ def test_chat_mocked_board_update_persists_in_sqlite(
         }
         updated_board["columns"][0]["cardIds"].append("card-99")
 
-        def fake_post(
-            url: str,
-            *,
-            headers: dict[str, str],
-            json: dict[str, Any],
-            timeout: float,
-        ) -> DummyResponse:
+        def fake_post(url: str, **kwargs: Any) -> DummyResponse:
             ai_reply = {
                 "message": "I added 'AI Created Card' to Backlog.",
                 "board": updated_board,
             }
             return DummyResponse(
-                {"choices": [{"message": {"content": json_lib.dumps(ai_reply)}}]}
+                {"choices": [{"message": {"content": json.dumps(ai_reply)}}]}
             )
-
-        import json as json_lib
 
         monkeypatch.setattr(httpx, "post", fake_post)
 
@@ -250,6 +233,7 @@ def test_chat_mocked_board_update_persists_in_sqlite(
         assert "card-99" in persisted["columns"][0]["cardIds"]
 
 
+@pytest.mark.live
 def test_chat_live_openrouter_question_and_board_mutation() -> None:
     with TestClient(app) as client:
         login_res = client.post(

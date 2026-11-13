@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from app.auth import COOKIE_NAME, create_session_token
 from app.main import app
 
 
@@ -38,3 +39,15 @@ def test_login_and_logout_flow() -> None:
 
         me_after = client.get("/api/auth/me")
         assert me_after.status_code == 401
+
+
+def test_expired_or_tampered_session_token_rejected() -> None:
+    with TestClient(app) as client:
+        expired_token = create_session_token("user", ttl_seconds=-10)
+        client.cookies.set(COOKIE_NAME, expired_token)
+        assert client.get("/api/auth/me").status_code == 401
+
+        valid_token = create_session_token("user")
+        tampered_token = f"{valid_token[:-1]}{'0' if valid_token[-1] != '0' else '1'}"
+        client.cookies.set(COOKIE_NAME, tampered_token)
+        assert client.get("/api/auth/me").status_code == 401
