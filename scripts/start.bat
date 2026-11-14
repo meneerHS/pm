@@ -14,16 +14,22 @@ if errorlevel 1 (
     exit /b 1
 )
 
-set ENV_FLAG=
-if exist ".env" set ENV_FLAG=--env-file .env
-
-echo Starting container pm-mvp on http://localhost:8000 ...
-docker run -d --name pm-mvp -p 8000:8000 %ENV_FLAG% -v "%CD%\data:/app/data" pm-mvp:latest
+docker run --rm --user 0:0 --entrypoint chown -v "%CD%\data:/app/data" pm-mvp:latest -R 1000:1000 /app/data
 if errorlevel 1 (
     popd
     exit /b 1
 )
 
-echo Server is running at http://localhost:8000
+set ENV_FLAG=
+if exist ".env" set ENV_FLAG=--env-file .env
+
+echo Starting container pm-mvp on http://127.0.0.1:8000 ...
+docker run -d --name pm-mvp --cap-drop=ALL --security-opt=no-new-privileges:true -p 127.0.0.1:8000:8000 %ENV_FLAG% -v "%CD%\data:/app/data" pm-mvp:latest
+if errorlevel 1 (
+    popd
+    exit /b 1
+)
+
+echo Server is running at http://127.0.0.1:8000
 popd
 endlocal

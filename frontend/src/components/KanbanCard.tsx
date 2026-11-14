@@ -72,6 +72,7 @@ export const KanbanCard = ({
             onChange={(event) => setTitle(event.target.value)}
             aria-label="Edit card title"
             placeholder="Card title"
+            maxLength={200}
             disabled={disabled}
             className="w-full rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white"
             required
@@ -81,6 +82,7 @@ export const KanbanCard = ({
             onChange={(event) => setDetails(event.target.value)}
             aria-label="Edit card details"
             placeholder="Details"
+            maxLength={2000}
             rows={3}
             disabled={disabled}
             className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-3 py-2 text-xs leading-5 text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white"

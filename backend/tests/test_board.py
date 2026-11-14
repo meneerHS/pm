@@ -78,6 +78,15 @@ def test_put_board_validates_payload() -> None:
         )
         assert altered_cols.status_code == 422
 
+        board = client.get("/api/board").json()
+        board["cards"]["card-orphan"] = {
+            "id": "card-orphan",
+            "title": "Hidden card",
+            "details": "Not in any column",
+        }
+        orphan_res = client.put("/api/board", json=board)
+        assert orphan_res.status_code == 422
+
 
 def test_multi_user_board_isolation() -> None:
     ensure_user_with_board("alice", "alicepass")

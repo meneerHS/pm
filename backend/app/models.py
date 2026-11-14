@@ -66,6 +66,9 @@ class BoardData(BaseModel):
                     )
                 seen_card_ids.add(card_id)
 
+        if len(seen_card_ids) != len(self.cards):
+            raise ValueError("All cards must belong to a column")
+
         return self
 
 

@@ -20,15 +20,22 @@ try {
         throw "Docker build failed."
     }
 
+    docker run --rm --user 0:0 --entrypoint chown -v "${DataDir}:/app/data" pm-mvp:latest -R 1000:1000 /app/data
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to prepare data directory permissions."
+    }
+
     $EnvArgs = @()
     if (Test-Path (Join-Path $ProjectRoot ".env")) {
         $EnvArgs = @("--env-file", ".env")
     }
 
-    Write-Host "Starting container pm-mvp on http://localhost:8000 ..."
+    Write-Host "Starting container pm-mvp on http://127.0.0.1:8000 ..."
     docker run -d `
         --name pm-mvp `
-        -p 8000:8000 `
+        --cap-drop=ALL `
+        --security-opt=no-new-privileges:true `
+        -p 127.0.0.1:8000:8000 `
         @EnvArgs `
         -v "${DataDir}:/app/data" `
         pm-mvp:latest
@@ -37,7 +44,7 @@ try {
         throw "Docker run failed."
     }
 
-    Write-Host "Server is running at http://localhost:8000"
+    Write-Host "Server is running at http://127.0.0.1:8000"
 }
 finally {
     Pop-Location

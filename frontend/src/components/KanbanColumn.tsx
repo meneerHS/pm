@@ -66,6 +66,7 @@ export const KanbanColumn = ({
                 event.currentTarget.blur();
               }
             }}
+            maxLength={100}
             className="w-full min-w-0 rounded-lg bg-transparent px-1.5 py-0.5 font-display text-base font-bold text-[var(--navy-dark)] outline-none transition hover:bg-white/60 focus:bg-white focus:ring-1 focus:ring-[var(--primary-blue)] disabled:cursor-not-allowed disabled:opacity-60"
             aria-label="Column title"
           />

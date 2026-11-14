@@ -1,6 +1,10 @@
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import sqlite3
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,13 +79,49 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _hash_password(password: str, salt: bytes | None = None) -> str:
+    salt_bytes = salt or secrets.token_bytes(16)
+    derived = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt_bytes,
+        n=2**14,
+        r=8,
+        p=1,
+    )
+    return f"scrypt${salt_bytes.hex()}${derived.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> tuple[bool, bool]:
+    if stored.startswith("scrypt$"):
+        parts = stored.split("$")
+        if len(parts) != 3:
+            return False, False
+        try:
+            salt = bytes.fromhex(parts[1])
+            expected = bytes.fromhex(parts[2])
+        except ValueError:
+            return False, False
+        derived = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=2**14,
+            r=8,
+            p=1,
+        )
+        return hmac.compare_digest(derived, expected), False
+    # Support legacy plaintext rows in existing MVP databases and upgrade on login.
+    return hmac.compare_digest(stored.encode("utf-8"), password.encode("utf-8")), True
+
+
 @contextmanager
 def get_connection(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
     target = db_path or get_db_path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(target))
+    conn = sqlite3.connect(str(target), timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
+    conn.execute("PRAGMA journal_mode = WAL;")
     try:
         with conn:
             yield conn
@@ -109,6 +149,14 @@ def _create_tables(target: Path) -> None:
                 board_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            );
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS revoked_tokens (
+                jti TEXT PRIMARY KEY,
+                expires_at INTEGER NOT NULL
             );
             """
         )
@@ -144,7 +192,7 @@ def ensure_user_with_board(
         if row is None:
             cursor = conn.execute(
                 "INSERT INTO users (username, password, created_at) VALUES (?, ?, ?)",
-                (username, password, now),
+                (username, _hash_password(password), now),
             )
             user_id = int(cursor.lastrowid)
         else:
@@ -170,10 +218,39 @@ def verify_user_credentials(
     target = _ensure_initialized(db_path)
     with get_connection(target) as conn:
         row = conn.execute(
-            "SELECT password FROM users WHERE username = ?",
+            "SELECT id, password FROM users WHERE username = ?",
             (username,),
         ).fetchone()
-        return row is not None and str(row["password"]) == password
+        if row is None:
+            return False
+        valid, needs_upgrade = _verify_password(password, str(row["password"]))
+        if valid and needs_upgrade:
+            conn.execute(
+                "UPDATE users SET password = ? WHERE id = ?",
+                (_hash_password(password), int(row["id"])),
+            )
+        return valid
+
+
+def revoke_token(jti: str, expires_at: int, db_path: Path | None = None) -> None:
+    target = _ensure_initialized(db_path)
+    now = int(time.time())
+    with get_connection(target) as conn:
+        conn.execute("DELETE FROM revoked_tokens WHERE expires_at <= ?", (now,))
+        conn.execute(
+            "INSERT OR IGNORE INTO revoked_tokens (jti, expires_at) VALUES (?, ?)",
+            (jti, expires_at),
+        )
+
+
+def is_token_revoked(jti: str, db_path: Path | None = None) -> bool:
+    target = _ensure_initialized(db_path)
+    with get_connection(target) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM revoked_tokens WHERE jti = ?",
+            (jti,),
+        ).fetchone()
+        return row is not None
 
 
 def user_exists(username: str, db_path: Path | None = None) -> bool:
@@ -220,8 +297,10 @@ def update_board_for_user(
         ).fetchone()
         if user_row is None:
             raise KeyError(f"User '{username}' not found")
-        conn.execute(
+        cursor = conn.execute(
             "UPDATE boards SET board_json = ?, updated_at = ? WHERE user_id = ?",
             (board.model_dump_json(), now, int(user_row["id"])),
         )
+        if cursor.rowcount == 0:
+            raise KeyError(f"No board found for user '{username}'")
     return board

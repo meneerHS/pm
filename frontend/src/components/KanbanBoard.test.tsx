@@ -174,4 +174,31 @@ describe("KanbanBoard", () => {
     const doneColumn = screen.getByTestId("column-col-done");
     expect(within(doneColumn).getByText("AI Generated Task")).toBeInTheDocument();
   });
+
+  it("rolls back optimistic board state when PUT /api/board fails", async () => {
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/board" && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify(initialData), { status: 200 });
+      }
+      if (url === "/api/board" && init?.method === "PUT") {
+        return new Response("Validation failed", { status: 422 });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    render(<KanbanBoard />);
+    const column = await getFirstColumn();
+    const input = within(column).getByLabelText("Column title");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Rejected Name");
+    await userEvent.tab();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Failed to save changes to server.")
+      ).toBeInTheDocument();
+    });
+    expect(within(column).getByLabelText("Column title")).toHaveValue("Backlog");
+  });
 });

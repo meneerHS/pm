@@ -25,6 +25,7 @@ type KanbanBoardProps = {
 export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
   const [board, setBoard] = useState<BoardData | null>(null);
   const boardRef = useRef<BoardData | null>(null);
+  const lastSavedBoardRef = useRef<BoardData | null>(null);
   const [isLoadingBoard, setIsLoadingBoard] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
       const data = await fetchBoard();
       if (!isMountedRef.current) return;
       boardRef.current = data;
+      lastSavedBoardRef.current = data;
       setBoard(data);
     } catch (err) {
       if (!isMountedRef.current) return;
@@ -72,11 +74,18 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
     setSyncError(null);
     saveQueueRef.current = saveQueueRef.current
       .catch(() => {})
-      .then(() => saveBoard(nextBoard))
+      .then(async () => {
+        const saved = await saveBoard(nextBoard);
+        lastSavedBoardRef.current = saved;
+      })
       .catch((err) => {
         if (err instanceof UnauthorizedError) {
           onLogout?.();
           return;
+        }
+        if (lastSavedBoardRef.current && boardRef.current === nextBoard) {
+          boardRef.current = lastSavedBoardRef.current;
+          setBoard(lastSavedBoardRef.current);
         }
         setSyncError("Failed to save changes to server.");
       });
@@ -84,6 +93,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
 
   const handleAIBoardUpdate = (updatedBoard: BoardData) => {
     boardRef.current = updatedBoard;
+    lastSavedBoardRef.current = updatedBoard;
     setBoard(updatedBoard);
     setSyncError(null);
   };

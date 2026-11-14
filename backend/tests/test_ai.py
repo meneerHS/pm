@@ -28,30 +28,29 @@ class DummyResponse:
         return self._payload
 
 
-def test_call_openrouter_sends_expected_headers_and_model(
+async def test_call_openrouter_sends_expected_headers_and_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-secret-key")
     captured: dict[str, Any] = {}
 
-    def fake_post(
+    async def fake_post(
+        self: httpx.AsyncClient,
         url: str,
         *,
         headers: dict[str, str],
         json: dict[str, Any],
-        timeout: float,
     ) -> DummyResponse:
         captured["url"] = url
         captured["headers"] = headers
         captured["json"] = json
-        captured["timeout"] = timeout
         return DummyResponse(
             {"choices": [{"message": {"content": " 4 \n"}}]}
         )
 
-    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
 
-    reply = call_openrouter(CONNECTIVITY_PROMPT)
+    reply = await call_openrouter(CONNECTIVITY_PROMPT)
 
     assert reply == "4"
     assert captured["url"] == OPENROUTER_URL
@@ -61,6 +60,27 @@ def test_call_openrouter_sends_expected_headers_and_model(
         "model": OPENROUTER_MODEL,
         "messages": [{"role": "user", "content": CONNECTIVITY_PROMPT}],
     }
+
+
+def test_ai_test_sanitizes_upstream_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-secret-key")
+
+    async def failing_post(self: httpx.AsyncClient, *args: Any, **kwargs: Any) -> Any:
+        raise httpx.ConnectError("internal-upstream-host.local connection refused")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", failing_post)
+
+    with TestClient(app) as client:
+        client.post(
+            "/api/auth/login",
+            json={"username": "user", "password": "password"},
+        )
+        res = client.post("/api/ai/test")
+        assert res.status_code == 502
+        assert res.json()["detail"] == "OpenRouter request failed"
+        assert "internal-upstream-host.local" not in res.text
 
 
 def test_ai_test_endpoint_requires_auth_and_handles_missing_key(
