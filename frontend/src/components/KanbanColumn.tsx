@@ -44,7 +44,7 @@ export const KanbanColumn = ({
     <section
       ref={setNodeRef}
       className={clsx(
-        "flex flex-col rounded-2xl border border-[var(--stroke)] bg-[#eef2f8]/85 p-3.5 shadow-[0_4px_16px_rgba(3,33,71,0.04)] transition",
+        "flex min-w-[240px] flex-1 flex-col rounded-2xl border border-[var(--stroke)] bg-[#eef2f8]/85 p-3.5 shadow-[0_4px_16px_rgba(3,33,71,0.04)] transition",
         isOver && "bg-[#e6effa] ring-2 ring-[var(--accent-yellow)]"
       )}
       data-testid={`column-${column.id}`}

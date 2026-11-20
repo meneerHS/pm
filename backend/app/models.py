@@ -84,7 +84,7 @@ def validate_fixed_columns(
 
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=2000)
+    content: str = Field(min_length=1, max_length=8000)
 
 
 class ChatRequest(BaseModel):
@@ -93,5 +93,5 @@ class ChatRequest(BaseModel):
 
 
 class AIResponse(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
     board: BoardData | None = None

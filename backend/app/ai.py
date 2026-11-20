@@ -26,18 +26,12 @@ _loop_semaphores: weakref.WeakKeyDictionary[
     asyncio.AbstractEventLoop, asyncio.Semaphore
 ] = weakref.WeakKeyDictionary()
 
-AI_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
-    "type": "json_schema",
-    "json_schema": {
-        "name": "ai_kanban_response",
-        "schema": AIResponse.model_json_schema(),
-    },
-}
+AI_RESPONSE_FORMAT: dict[str, str] = {"type": "json_object"}
 
 SYSTEM_PROMPT = (
     "You are an AI project management assistant dedicated exclusively to helping the user view and manage their Kanban board.\n"
     "You must respond strictly with a JSON object matching this structure:\n"
-    '{\n  "message": "<helpful reply to the user>",\n'
+    '{\n  "message": "<concise 1-2 sentence reply to the user, plain text with no emojis>",\n'
     '  "board": null OR {\n'
     '    "columns": [{"id": "...", "title": "...", "cardIds": ["..."]}],\n'
     '    "cards": {"<card_id>": {"id": "<card_id>", "title": "...", "details": "..."}}\n'
@@ -49,7 +43,7 @@ SYSTEM_PROMPT = (
     "4. If the user asks to create, edit, move, or delete one or more cards (or rename columns), set \"board\" to the FULL updated Kanban board object.\n"
     "5. The board's column IDs and column order are fixed and MUST NOT be added, removed, or reordered. Only column titles and cardIds may change.\n"
     "6. Every ID in any column's cardIds list MUST exist in the cards dictionary with a matching id field, and every card in cards must belong to exactly one column. When moving a card to another column, you MUST remove its ID from the source column's cardIds and add it to the target column's cardIds. If details are not provided for a new card, use \"\".\n"
-    "7. Output raw JSON only, with no markdown code fences."
+    "7. Keep \"message\" brief and direct (1-2 sentences). Do NOT use emojis or filler text. Output raw JSON only, with no markdown code fences."
 )
 
 
@@ -160,14 +154,19 @@ async def chat_with_ai(
         "model": OPENROUTER_MODEL,
         "messages": messages,
         "max_tokens": MAX_COMPLETION_TOKENS,
-        "response_format": AI_RESPONSE_JSON_SCHEMA,
+        "response_format": AI_RESPONSE_FORMAT,
     }
 
     last_exc: Exception | None = None
     for attempt in range(2):
         raw_content = await _post_openrouter(payload)
+        cleaned = raw_content.strip()
+        if cleaned.startswith("```"):
+            lines = cleaned.splitlines()
+            if len(lines) >= 3 and lines[-1].strip() == "```":
+                cleaned = "\n".join(lines[1:-1]).strip()
         try:
-            ai_response = AIResponse.model_validate_json(raw_content)
+            ai_response = AIResponse.model_validate_json(cleaned)
             if ai_response.board is not None:
                 validate_fixed_columns(
                     ai_response.board,

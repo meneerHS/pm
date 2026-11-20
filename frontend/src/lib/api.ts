@@ -87,11 +87,13 @@ export async function sendChatMessage(
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(
+    const detail =
       typeof data.detail === "string"
         ? data.detail
-        : "Failed to get AI response"
-    );
+        : Array.isArray(data.detail) && data.detail[0]?.msg
+          ? String(data.detail[0].msg)
+          : "Failed to get AI response";
+    throw new Error(detail);
   }
 
   return response.json();

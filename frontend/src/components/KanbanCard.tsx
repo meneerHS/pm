@@ -106,35 +106,70 @@ export const KanbanCard = ({
         </form>
       ) : (
         <div className="flex flex-col">
-          <div className="mb-2 h-1 w-8 rounded-full bg-[var(--accent-yellow)]/80" />
-          <h4 className="break-words font-display text-[15px] font-semibold leading-snug text-[var(--navy-dark)]">
-            {card.title}
-          </h4>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="mb-1.5 h-1 w-8 rounded-full bg-[var(--accent-yellow)]/85" />
+              <h4 className="break-words font-display text-[15px] font-semibold leading-snug text-[var(--navy-dark)]">
+                {card.title}
+              </h4>
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {onEdit && (
+                <button
+                  type="button"
+                  onClick={handleStartEdit}
+                  disabled={disabled}
+                  title={`Edit ${card.title}`}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--gray-text)] transition hover:bg-[var(--primary-blue)]/10 hover:text-[var(--primary-blue)] disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={`Edit ${card.title}`}
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onDelete(card.id)}
+                disabled={disabled}
+                title={`Delete ${card.title}`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--gray-text)] transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label={`Delete ${card.title}`}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  <line x1="10" x2="10" y1="11" y2="17" />
+                  <line x1="14" x2="14" y1="11" y2="17" />
+                </svg>
+              </button>
+            </div>
+          </div>
           <p className="mt-1.5 break-words text-[13px] leading-relaxed text-[var(--gray-text)]">
             {card.details || "No details yet."}
           </p>
-          <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-[var(--stroke)] pt-2.5">
-            {onEdit && (
-              <button
-                type="button"
-                onClick={handleStartEdit}
-                disabled={disabled}
-                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--primary-blue)] transition hover:bg-[var(--primary-blue)]/10 disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label={`Edit ${card.title}`}
-              >
-                Edit
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onDelete(card.id)}
-              disabled={disabled}
-              className="rounded-lg px-2.5 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={`Delete ${card.title}`}
-            >
-              Remove
-            </button>
-          </div>
         </div>
       )}
     </article>

@@ -44,7 +44,10 @@ export const ChatSidebar = ({
       return;
     }
 
-    const historySnapshot = messages.slice(-20);
+    const historySnapshot = messages.slice(-20).map((msg) => ({
+      role: msg.role,
+      content: msg.content.slice(0, 2000),
+    }));
     const userMessage: ChatMessage = { role: "user", content: trimmed };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -82,7 +85,7 @@ export const ChatSidebar = ({
       aria-label="AI Chat Sidebar"
       aria-hidden={!isOpen}
       className={clsx(
-        "flex h-[680px] w-full flex-col rounded-2xl border border-[var(--stroke)] bg-white/95 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur lg:w-[340px] lg:shrink-0",
+        "flex h-[680px] w-full flex-col rounded-2xl border border-[var(--stroke)] bg-white/95 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur lg:sticky lg:top-5 lg:h-[calc(100vh-132px)] lg:min-h-[520px] lg:w-[320px] xl:w-[350px] lg:shrink-0",
         !isOpen && "hidden"
       )}
     >
@@ -103,9 +106,23 @@ export const ChatSidebar = ({
             type="button"
             onClick={onClose}
             aria-label="Close AI chat"
-            className="rounded-lg px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:bg-[var(--surface)] hover:text-[var(--navy-dark)]"
+            title="Close AI chat"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--gray-text)] transition hover:bg-[var(--surface)] hover:text-[var(--navy-dark)]"
           >
-            Hide
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+              aria-hidden="true"
+            >
+              <line x1="18" x2="6" y1="6" y2="18" />
+              <line x1="6" x2="18" y1="6" y2="18" />
+            </svg>
           </button>
         )}
       </div>

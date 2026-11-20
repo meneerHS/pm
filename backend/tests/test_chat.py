@@ -170,7 +170,7 @@ def test_chat_mocked_question_does_not_modify_board(
         sent = captured["json"]
         assert sent["model"] == OPENROUTER_MODEL
         assert sent["max_tokens"] == 4096
-        assert sent["response_format"]["type"] == "json_schema"
+        assert sent["response_format"]["type"] == "json_object"
         messages = sent["messages"]
         assert len(messages) == 2
         assert messages[0]["role"] == "system"

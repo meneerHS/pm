@@ -20,7 +20,7 @@ The frontend is a Next.js 16 (App Router) application using React 19, TypeScript
   - `LoginForm.test.tsx`: Unit tests covering unauthenticated render, invalid login error display, valid login transition to the board, and logout.
   - `KanbanBoard.tsx`: Main client component (`"use client"`). Holds `board` state (`BoardData`) initialized from `initialData` and `activeCardId` for drag overlays. Configures `PointerSensor` (6px activation distance) and `closestCorners` collision detection. Handles dragging (`handleDragStart`, `handleDragEnd`), column renaming (`handleRenameColumn`), card creation (`handleAddCard`), card editing (`handleEditCard`), and card deletion (`handleDeleteCard`), plus optional header logout button.
   - `KanbanColumn.tsx`: Droppable column (`useDroppable`) with `SortableContext` (`verticalListSortingStrategy`). Renders column card count, editable column title `<input>`, list of `<KanbanCard />` items, an empty-column drop target placeholder, and `<NewCardForm />`.
-  - `KanbanCard.tsx`: Sortable card item (`useSortable`) displaying `card.title`, `card.details`, an inline edit form ("Edit"), and a "Remove" button.
+  - `KanbanCard.tsx`: Sortable card item (`useSortable`) displaying `card.title`, `card.details`, an inline edit form, and icon buttons for editing and deleting.
   - `KanbanCardPreview.tsx`: Presentational card rendered inside `<DragOverlay>` while dragging.
   - `NewCardForm.tsx`: Toggleable form inside each column to add a new card with a required `title` and optional `details`.
   - `ChatSidebar.tsx`: Collapsible right-hand AI chat sidebar calling `POST /api/chat` with conversation history and propagating any structured board updates back to `KanbanBoard`.

@@ -233,14 +233,14 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
       <div className="pointer-events-none absolute left-0 top-0 h-[380px] w-[380px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.18)_0%,_rgba(32,157,215,0.03)_55%,_transparent_70%)]" />
       <div className="pointer-events-none absolute bottom-0 right-0 h-[420px] w-[420px] translate-x-1/4 translate-y-1/4 rounded-full bg-[radial-gradient(circle,_rgba(117,57,145,0.14)_0%,_rgba(117,57,145,0.03)_55%,_transparent_75%)]" />
 
-      <main className="relative mx-auto flex min-h-screen max-w-[1640px] flex-col gap-6 px-6 pb-14 pt-6">
-        <header className="flex flex-col gap-4 rounded-2xl border border-[var(--stroke)] bg-white/90 px-6 py-5 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur">
+      <main className="relative mx-auto flex min-h-screen w-full flex-col gap-5 px-4 pb-10 pt-5 sm:px-6 xl:px-8">
+        <header className="flex flex-col gap-3 rounded-2xl border border-[var(--stroke)] bg-white/90 px-5 py-4 shadow-[0_8px_24px_rgba(3,33,71,0.06)] backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="h-10 w-1.5 rounded-full bg-[var(--accent-yellow)]" />
+            <div className="flex items-center gap-3.5">
+              <div className="h-9 w-1.5 rounded-full bg-[var(--accent-yellow)]" />
               <div>
                 <div className="flex items-center gap-2.5">
-                  <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--navy-dark)]">
+                  <h1 className="font-display text-xl font-bold tracking-tight text-[var(--navy-dark)] sm:text-2xl">
                     Kanban Studio
                   </h1>
                   <span className="rounded-full bg-[var(--primary-blue)]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--primary-blue)]">
@@ -253,8 +253,8 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="hidden items-center gap-2 xl:flex">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="hidden items-center gap-2 2xl:flex">
                 {board.columns.map((column) => (
                   <div
                     key={column.id}
@@ -273,13 +273,26 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
                 type="button"
                 onClick={() => setIsChatOpen((prev) => !prev)}
                 aria-expanded={isChatOpen}
-                className="rounded-full bg-[var(--secondary-purple)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:brightness-110"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--secondary-purple)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:brightness-110"
               >
-                {isChatOpen ? "Hide AI Assistant" : "AI Assistant"}
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                </svg>
+                <span>{isChatOpen ? "Hide AI Assistant" : "AI Assistant"}</span>
               </button>
 
               {onLogout && (
-                <div className="flex items-center gap-2.5 rounded-full border border-[var(--stroke)] bg-[var(--surface)] py-1 pl-3.5 pr-1.5">
+                <div className="flex items-center gap-2 rounded-full border border-[var(--stroke)] bg-[var(--surface)] py-1 pl-3 pr-1.5">
                   {username && (
                     <span className="text-xs font-semibold text-[var(--navy-dark)]">
                       {username}
@@ -288,9 +301,24 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
                   <button
                     type="button"
                     onClick={onLogout}
-                    className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[var(--navy-dark)] shadow-2xs transition hover:text-[var(--primary-blue)]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy-dark)] shadow-2xs transition hover:text-[var(--primary-blue)]"
                   >
-                    Log out
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" x2="9" y1="12" y2="12" />
+                    </svg>
+                    <span>Log out</span>
                   </button>
                 </div>
               )}
@@ -304,7 +332,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
           )}
         </header>
 
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <div className="flex flex-1 flex-col gap-5 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">
             <DndContext
               sensors={sensors}
@@ -312,7 +340,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
             >
-              <section className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-5">
+              <section className="flex items-start gap-4 overflow-x-auto pb-3">
                 {board.columns.map((column) => (
                   <KanbanColumn
                     key={column.id}
@@ -330,7 +358,7 @@ export const KanbanBoard = ({ username, onLogout }: KanbanBoardProps = {}) => {
               </section>
               <DragOverlay>
                 {activeCard ? (
-                  <div className="w-[280px]">
+                  <div className="w-[260px]">
                     <KanbanCardPreview card={activeCard} />
                   </div>
                 ) : null}
