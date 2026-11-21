@@ -1,9 +1,30 @@
 import { useState, type FormEvent } from "react";
+import {
+  PRIORITY_LABELS,
+  PRIORITY_ORDER,
+  type Priority,
+} from "@/lib/kanban";
 
-const initialFormState = { title: "", details: "" };
+export type NewCardPayload = {
+  title: string;
+  details: string;
+  priority: Priority;
+  dueDate: string | null;
+  assignee: string;
+  tags: string[];
+};
+
+const initialFormState = {
+  title: "",
+  details: "",
+  priority: "medium" as Priority,
+  dueDate: "",
+  assignee: "",
+  tags: "",
+};
 
 type NewCardFormProps = {
-  onAdd: (title: string, details: string) => void;
+  onAdd: (payload: NewCardPayload) => void;
   disabled?: boolean;
 };
 
@@ -16,7 +37,20 @@ export const NewCardForm = ({ onAdd, disabled = false }: NewCardFormProps) => {
     if (disabled || !formState.title.trim()) {
       return;
     }
-    onAdd(formState.title.trim(), formState.details.trim());
+    const tags = formState.tags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+
+    onAdd({
+      title: formState.title.trim(),
+      details: formState.details.trim(),
+      priority: formState.priority,
+      dueDate: formState.dueDate.trim() || null,
+      assignee: formState.assignee.trim(),
+      tags,
+    });
     setFormState(initialFormState);
     setIsOpen(false);
   };
@@ -46,10 +80,71 @@ export const NewCardForm = ({ onAdd, disabled = false }: NewCardFormProps) => {
             }
             placeholder="Details"
             maxLength={2000}
-            rows={3}
+            rows={2}
             disabled={disabled}
             className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-3 py-2 text-xs leading-5 text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white disabled:opacity-60"
           />
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              aria-label="New card priority"
+              value={formState.priority}
+              onChange={(event) =>
+                setFormState((prev) => ({
+                  ...prev,
+                  priority: event.target.value as Priority,
+                }))
+              }
+              disabled={disabled}
+              className="rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)] focus:bg-white"
+            >
+              {PRIORITY_ORDER.map((level) => (
+                <option key={level} value={level}>
+                  {PRIORITY_LABELS[level]}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label="New card due date"
+              value={formState.dueDate}
+              onChange={(event) =>
+                setFormState((prev) => ({
+                  ...prev,
+                  dueDate: event.target.value,
+                }))
+              }
+              disabled={disabled}
+              className="rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)] focus:bg-white"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              aria-label="New card assignee"
+              value={formState.assignee}
+              onChange={(event) =>
+                setFormState((prev) => ({
+                  ...prev,
+                  assignee: event.target.value,
+                }))
+              }
+              placeholder="Assignee"
+              maxLength={80}
+              disabled={disabled}
+              className="rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)] focus:bg-white"
+            />
+            <input
+              type="text"
+              aria-label="New card tags"
+              value={formState.tags}
+              onChange={(event) =>
+                setFormState((prev) => ({ ...prev, tags: event.target.value }))
+              }
+              placeholder="Tags (comma sep)"
+              disabled={disabled}
+              className="rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)] focus:bg-white"
+            />
+          </div>
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"

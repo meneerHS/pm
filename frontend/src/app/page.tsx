@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { LoginForm } from "@/components/LoginForm";
-import { getMe, logout } from "@/lib/api";
+import { getMe, logout, type UserProfile } from "@/lib/api";
 
 export default function Home() {
-  const [username, setUsername] = useState<string | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   useEffect(() => {
@@ -14,10 +14,10 @@ export default function Home() {
     getMe()
       .then((data) => {
         if (!active) return;
-        setUsername(data ? data.username : null);
+        setUser(data);
       })
       .catch(() => {
-        if (active) setUsername(null);
+        if (active) setUser(null);
       })
       .finally(() => {
         if (active) setIsCheckingAuth(false);
@@ -28,10 +28,10 @@ export default function Home() {
     };
   }, []);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     await logout().catch(() => {});
-    setUsername(null);
-  };
+    setUser(null);
+  }, []);
 
   if (isCheckingAuth) {
     return (
@@ -41,9 +41,16 @@ export default function Home() {
     );
   }
 
-  if (!username) {
-    return <LoginForm onLoginSuccess={(user) => setUsername(user)} />;
+  if (!user) {
+    return <LoginForm onLoginSuccess={(profile) => setUser(profile)} />;
   }
 
-  return <KanbanBoard username={username} onLogout={handleLogout} />;
+  return (
+    <KanbanBoard
+      user={user}
+      username={user.username}
+      onUserChange={(updated) => setUser(updated)}
+      onLogout={handleLogout}
+    />
+  );
 }

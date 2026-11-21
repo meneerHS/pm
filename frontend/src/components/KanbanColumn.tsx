@@ -1,17 +1,22 @@
 import { useState } from "react";
 import clsx from "clsx";
 import { useDroppable } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import type { Card, Column } from "@/lib/kanban";
 import { KanbanCard } from "@/components/KanbanCard";
-import { NewCardForm } from "@/components/NewCardForm";
+import { NewCardForm, type NewCardPayload } from "@/components/NewCardForm";
 
 type KanbanColumnProps = {
   column: Column;
   cards: Card[];
+  totalColumnCards?: number;
+  isDoneColumn?: boolean;
   onRename: (columnId: string, title: string) => void;
-  onAddCard: (columnId: string, title: string, details: string) => void;
-  onEditCard?: (cardId: string, title: string, details: string) => void;
+  onAddCard: (columnId: string, payload: NewCardPayload) => void;
+  onOpenEditCard?: (card: Card) => void;
   onDeleteCard: (columnId: string, cardId: string) => void;
   disabled?: boolean;
 };
@@ -19,9 +24,11 @@ type KanbanColumnProps = {
 export const KanbanColumn = ({
   column,
   cards,
+  totalColumnCards,
+  isDoneColumn = false,
   onRename,
   onAddCard,
-  onEditCard,
+  onOpenEditCard,
   onDeleteCard,
   disabled = false,
 }: KanbanColumnProps) => {
@@ -40,16 +47,21 @@ export const KanbanColumn = ({
     }
   };
 
+  const countLabel =
+    totalColumnCards !== undefined && totalColumnCards !== cards.length
+      ? `${cards.length}/${totalColumnCards}`
+      : `${cards.length}`;
+
   return (
     <section
       ref={setNodeRef}
       className={clsx(
-        "flex min-w-[240px] flex-1 flex-col rounded-2xl border border-[var(--stroke)] bg-[#eef2f8]/85 p-3.5 shadow-[0_4px_16px_rgba(3,33,71,0.04)] transition",
+        "flex min-w-[248px] flex-1 flex-col rounded-2xl border border-[var(--stroke)] bg-[#eef2f8]/85 p-3.5 shadow-[0_4px_16px_rgba(3,33,71,0.04)] transition",
         isOver && "bg-[#e6effa] ring-2 ring-[var(--accent-yellow)]"
       )}
       data-testid={`column-${column.id}`}
     >
-      <div className="flex items-center justify-between gap-2 px-1 pb-3 border-b border-[var(--stroke)]">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--stroke)] px-1 pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--accent-yellow)]" />
           <input
@@ -72,17 +84,21 @@ export const KanbanColumn = ({
           />
         </div>
         <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[var(--navy-dark)] shadow-2xs">
-          {cards.length}
+          {countLabel}
         </span>
       </div>
 
       <div className="mt-3 flex min-h-[140px] flex-col gap-3">
-        <SortableContext items={column.cardIds} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          items={cards.map((card) => card.id)}
+          strategy={verticalListSortingStrategy}
+        >
           {cards.map((card) => (
             <KanbanCard
               key={card.id}
               card={card}
-              onEdit={onEditCard}
+              isDoneColumn={isDoneColumn}
+              onOpenEdit={onOpenEditCard}
               onDelete={(cardId) => onDeleteCard(column.id, cardId)}
               disabled={disabled}
             />
@@ -96,7 +112,7 @@ export const KanbanColumn = ({
       </div>
 
       <NewCardForm
-        onAdd={(title, details) => onAddCard(column.id, title, details)}
+        onAdd={(payload) => onAddCard(column.id, payload)}
         disabled={disabled}
       />
     </section>

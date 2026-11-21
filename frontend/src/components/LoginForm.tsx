@@ -1,17 +1,27 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { login } from "@/lib/api";
+import { login, register, type UserProfile } from "@/lib/api";
 
 type LoginFormProps = {
-  onLoginSuccess: (username: string) => void;
+  onLoginSuccess: (user: UserProfile) => void;
 };
 
+type AuthMode = "login" | "register";
+
 export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
+  const [mode, setMode] = useState<AuthMode>("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setError(null);
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -19,11 +29,21 @@ export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
     setIsSubmitting(true);
 
     try {
-      const data = await login(username.trim(), password);
-      onLoginSuccess(data.username);
+      const user =
+        mode === "login"
+          ? await login(username.trim(), password)
+          : await register({
+              username: username.trim(),
+              password,
+              display_name: displayName.trim(),
+              email: email.trim(),
+            });
+      onLoginSuccess(user);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to reach server. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Unable to reach server. Please try again."
       );
     } finally {
       setIsSubmitting(false);
@@ -39,14 +59,51 @@ export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
         <div className="mb-6">
           <div className="h-1.5 w-12 rounded-full bg-[var(--accent-yellow)]" />
           <p className="mt-4 text-xs font-semibold uppercase tracking-[0.35em] text-[var(--gray-text)]">
-            Single Board Kanban
+            Project Management Studio
           </p>
           <h1 className="mt-2 font-display text-3xl font-semibold text-[var(--navy-dark)]">
-            Sign in to Kanban Studio
+            {mode === "login"
+              ? "Sign in to Kanban Studio"
+              : "Create your account"}
           </h1>
           <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">
-            Enter your credentials to access your project board.
+            {mode === "login"
+              ? "Enter your credentials to manage your boards and tasks."
+              : "Register a workspace account with your own starter Kanban board."}
           </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "login"}
+            onClick={() => switchMode("login")}
+            className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              mode === "login"
+                ? "bg-white text-[var(--navy-dark)] shadow-2xs"
+                : "text-[var(--gray-text)] hover:text-[var(--navy-dark)]"
+            }`}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "register"}
+            onClick={() => switchMode("register")}
+            className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              mode === "register"
+                ? "bg-white text-[var(--navy-dark)] shadow-2xs"
+                : "text-[var(--gray-text)] hover:text-[var(--navy-dark)]"
+            }`}
+          >
+            Create account
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -62,12 +119,54 @@ export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
               type="text"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              placeholder="user"
+              placeholder={mode === "login" ? "user" : "alex_pm"}
               autoComplete="username"
+              minLength={mode === "register" ? 3 : 1}
+              maxLength={40}
               required
               className="mt-2 w-full rounded-xl border border-[var(--stroke)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
             />
           </div>
+
+          {mode === "register" && (
+            <>
+              <div>
+                <label
+                  htmlFor="register-display-name"
+                  className="block text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)]"
+                >
+                  Display name
+                </label>
+                <input
+                  id="register-display-name"
+                  type="text"
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  placeholder="Alex Morgan"
+                  maxLength={80}
+                  className="mt-2 w-full rounded-xl border border-[var(--stroke)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="register-email"
+                  className="block text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)]"
+                >
+                  Email (optional)
+                </label>
+                <input
+                  id="register-email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="alex@company.com"
+                  maxLength={120}
+                  className="mt-2 w-full rounded-xl border border-[var(--stroke)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+                />
+              </div>
+            </>
+          )}
 
           <div>
             <label
@@ -81,8 +180,12 @@ export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="password"
-              autoComplete="current-password"
+              placeholder={mode === "login" ? "password" : "At least 6 characters"}
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              minLength={mode === "register" ? 6 : 1}
+              maxLength={128}
               required
               className="mt-2 w-full rounded-xl border border-[var(--stroke)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
             />
@@ -102,7 +205,13 @@ export const LoginForm = ({ onLoginSuccess }: LoginFormProps) => {
             disabled={isSubmitting}
             className="w-full rounded-full bg-[var(--secondary-purple)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em] text-white transition hover:brightness-110 disabled:opacity-60"
           >
-            {isSubmitting ? "Signing in..." : "Sign in"}
+            {isSubmitting
+              ? mode === "login"
+                ? "Signing in..."
+                : "Creating account..."
+              : mode === "login"
+                ? "Sign in"
+                : "Create account"}
           </button>
         </form>
       </main>

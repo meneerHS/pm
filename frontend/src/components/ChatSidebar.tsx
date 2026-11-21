@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import clsx from "clsx";
 import {
+  clearBoardChat,
+  fetchBoardChat,
+  sendBoardChatMessage,
   sendChatMessage,
   UnauthorizedError,
   type ChatMessage,
@@ -10,6 +13,8 @@ import {
 import type { BoardData } from "@/lib/kanban";
 
 type ChatSidebarProps = {
+  boardId?: number | null;
+  boardName?: string;
   isOpen?: boolean;
   onBoardUpdate?: (board: BoardData) => void;
   onLoadingChange?: (isLoading: boolean) => void;
@@ -18,6 +23,8 @@ type ChatSidebarProps = {
 };
 
 export const ChatSidebar = ({
+  boardId,
+  boardName,
   isOpen = true,
   onBoardUpdate,
   onLoadingChange,
@@ -27,8 +34,44 @@ export const ChatSidebar = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  useEffect(() => {
+    onUnauthorizedRef.current = onUnauthorized;
+  }, [onUnauthorized]);
+
+  useEffect(() => {
+    if (boardId === undefined || boardId === null) {
+      return;
+    }
+    let active = true;
+    setIsLoadingHistory(true);
+    setError(null);
+    fetchBoardChat(boardId)
+      .then((stored) => {
+        if (!active) return;
+        setMessages(
+          stored.map((item) => ({ role: item.role, content: item.content }))
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof UnauthorizedError) {
+          onUnauthorizedRef.current?.();
+          return;
+        }
+        setMessages([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingHistory(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [boardId]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -36,6 +79,27 @@ export const ChatSidebar = ({
       container.scrollTop = container.scrollHeight;
     }
   }, [messages, isLoading]);
+
+  const handleClear = async () => {
+    if (isLoading) return;
+    setError(null);
+    if (boardId !== undefined && boardId !== null) {
+      try {
+        await clearBoardChat(boardId);
+        setMessages([]);
+      } catch (err) {
+        if (err instanceof UnauthorizedError) {
+          onUnauthorized?.();
+          return;
+        }
+        setError(
+          err instanceof Error ? err.message : "Failed to clear chat history"
+        );
+      }
+    } else {
+      setMessages([]);
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -57,7 +121,10 @@ export const ChatSidebar = ({
     onLoadingChange?.(true);
 
     try {
-      const response = await sendChatMessage(trimmed, historySnapshot);
+      const response =
+        boardId !== undefined && boardId !== null
+          ? await sendBoardChatMessage(boardId, trimmed, historySnapshot)
+          : await sendChatMessage(trimmed, historySnapshot);
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: response.message },
@@ -90,41 +157,56 @@ export const ChatSidebar = ({
       )}
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--stroke)] px-4 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="h-6 w-1.5 rounded-full bg-[var(--accent-yellow)]" />
-          <div>
-            <h2 className="font-display text-base font-bold text-[var(--navy-dark)]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="h-6 w-1.5 shrink-0 rounded-full bg-[var(--accent-yellow)]" />
+          <div className="min-w-0">
+            <h2 className="truncate font-display text-base font-bold text-[var(--navy-dark)]">
               AI Assistant
             </h2>
-            <p className="text-[11px] text-[var(--gray-text)]">
-              Ask questions or create, edit, and move cards.
+            <p className="truncate text-[11px] text-[var(--gray-text)]">
+              {boardName
+                ? `Scoped to ${boardName}`
+                : "Ask questions or create, edit, and move cards."}
             </p>
           </div>
         </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close AI chat"
-            title="Close AI chat"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--gray-text)] transition hover:bg-[var(--surface)] hover:text-[var(--navy-dark)]"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-4 w-4"
-              aria-hidden="true"
+        <div className="flex shrink-0 items-center gap-1">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleClear()}
+              disabled={isLoading}
+              aria-label="Clear chat history"
+              className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--gray-text)] transition hover:bg-[var(--surface)] hover:text-red-600 disabled:opacity-50"
             >
-              <line x1="18" x2="6" y1="6" y2="18" />
-              <line x1="6" x2="18" y1="6" y2="18" />
-            </svg>
-          </button>
-        )}
+              Clear
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close AI chat"
+              title="Close AI chat"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--gray-text)] transition hover:bg-[var(--surface)] hover:text-[var(--navy-dark)]"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <line x1="18" x2="6" y1="6" y2="18" />
+                <line x1="6" x2="18" y1="6" y2="18" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
 
       <div
@@ -132,16 +214,24 @@ export const ChatSidebar = ({
         data-testid="chat-messages"
         className="flex-1 space-y-3 overflow-y-auto p-4"
       >
-        {messages.length === 0 && !isLoading && (
-          <div className="rounded-xl border border-dashed border-[var(--stroke)] bg-[var(--surface)] p-4 text-xs leading-relaxed text-[var(--gray-text)]">
-            <p className="font-semibold text-[var(--navy-dark)]">
-              How can I help with your board?
-            </p>
-            <p className="mt-1">
-              Try asking: &ldquo;Create a card titled Launch MVP in Done&rdquo; or
-              &ldquo;Move Align roadmap themes to Review&rdquo;.
-            </p>
-          </div>
+        {isLoadingHistory ? (
+          <p className="text-xs text-[var(--gray-text)]">
+            Loading chat history...
+          </p>
+        ) : (
+          messages.length === 0 &&
+          !isLoading && (
+            <div className="rounded-xl border border-dashed border-[var(--stroke)] bg-[var(--surface)] p-4 text-xs leading-relaxed text-[var(--gray-text)]">
+              <p className="font-semibold text-[var(--navy-dark)]">
+                How can I help with your board?
+              </p>
+              <p className="mt-1">
+                Try asking: &ldquo;Create a high-priority card titled Launch MVP
+                in Done&rdquo; or &ldquo;Move Align roadmap themes to
+                Review&rdquo;.
+              </p>
+            </div>
+          )
         )}
 
         {messages.map((msg, index) => (
@@ -200,12 +290,12 @@ export const ChatSidebar = ({
           placeholder="Ask AI to update the board..."
           aria-label="Ask AI assistant"
           maxLength={2000}
-          disabled={isLoading}
+          disabled={isLoading || isLoadingHistory}
           className="min-w-0 flex-1 rounded-xl border border-[var(--stroke)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white disabled:opacity-60"
         />
         <button
           type="submit"
-          disabled={isLoading || !input.trim()}
+          disabled={isLoading || isLoadingHistory || !input.trim()}
           className="shrink-0 rounded-xl bg-[var(--secondary-purple)] px-3.5 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Send
