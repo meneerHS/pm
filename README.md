@@ -1,6 +1,6 @@
-# Project Management MVP
+# Project Management Studio
 
-A Kanban board web application with a built-in AI assistant. Built with Next.js (static export), FastAPI, SQLite, and OpenRouter (`openai/gpt-oss-120b`).
+A multi-user, multi-board Kanban project management web application with a built-in AI assistant. Built with Next.js (static export), FastAPI, SQLite, and OpenRouter (`openai/gpt-oss-120b`).
 
 ## Prerequisites
 
@@ -13,21 +13,21 @@ A Kanban board web application with a built-in AI assistant. Built with Next.js 
 - **Windows (CMD)**: `scripts\start.bat` (stop with `scripts\stop.bat`)
 - **macOS / Linux**: `./scripts/start.sh` (stop with `./scripts/stop.sh`)
 
-Open `http://localhost:8000` and sign in with:
+Open `http://localhost:8000` and register a new account or sign in with the seeded admin account:
 - **Username**: `user`
 - **Password**: `password`
 
 ## Testing
 
-- **Backend unit & integration tests**:
+- **Backend unit & integration tests with coverage**:
   ```bash
-  cd backend && uv run pytest
+  cd backend && uv run pytest --cov=app --cov-report=term-missing
   ```
-- **Frontend unit tests**:
+- **Frontend unit tests with coverage**:
   ```bash
-  npm --prefix frontend run test:unit
+  npm --prefix frontend run test:coverage
   ```
-- **End-to-end tests**:
+- **End-to-end tests** (requires built frontend `npm --prefix frontend run build`):
   ```bash
   npm --prefix frontend run test:e2e
   ```

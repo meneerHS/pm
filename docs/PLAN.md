@@ -254,3 +254,109 @@ Now add a beautiful sidebar widget to the UI supporting full AI chat, and allowi
 - Users can converse with the AI in the sidebar to ask questions or create, edit, and move cards.
 - Any board modifications returned by the AI immediately update the Kanban board UI and persist in SQLite.
 - All frontend unit, backend unit, and E2E tests pass.
+
+---
+
+## Phase 2: Comprehensive Project Management Application
+
+### Part 11: Database Schema Upgrade & Automatic Migration
+Upgrade SQLite schema for multi-user profiles/roles, multiple Kanban boards per user, and per-board persistent AI chat history, while auto-migrating existing MVP databases in place.
+
+#### Substeps
+- [x] Update `docs/DATABASE.md` with the Phase 2 ER diagram, DDL (`users`, `boards`, `chat_messages`, `revoked_tokens`), and migration rules.
+- [x] Upgrade `backend/app/db.py` to support:
+  - `users` columns: `id`, `username`, `password`, `display_name`, `email`, `role` (`admin` | `member`), `created_at`.
+  - `boards` table (non-unique `user_id`): `id`, `user_id`, `name`, `description`, `board_json`, `created_at`, `updated_at`.
+  - `chat_messages` table: `id`, `board_id`, `role`, `content`, `created_at`.
+  - Automatic in-place migration from legacy MVP `users` / `boards` schema without data loss.
+- [x] Extend `backend/app/models.py` with rich `Card` metadata (`priority`, `dueDate`, `tags`, `assignee`, `checklist`), user models, and board summary/detail models.
+
+#### Tests & Success Criteria
+- Unit tests verify fresh DB initialization, seamless migration from legacy MVP SQLite schema, multi-board CRUD, cascade deletes, and rich card validation.
+
+---
+
+### Part 12: User Management & Account APIs
+Add self-service registration, profile updates, password changes, account deletion, and admin user management endpoints.
+
+#### Substeps
+- [x] Add `POST /api/auth/register` (creates user as `member`, seeds a starter board, sets session cookie, rate-limited).
+- [x] Enrich `GET /api/auth/me` and `POST /api/auth/login` to return full `UserProfile` (`id`, `username`, `display_name`, `email`, `role`, `created_at`).
+- [x] Add self-service account routes in `backend/app/users.py`:
+  - `PATCH /api/users/me` (update `display_name`, `email`).
+  - `POST /api/users/me/password` (verify current password, update hash, rotate session).
+  - `DELETE /api/users/me` (verify password, block deleting last admin, delete user and revoke session).
+- [x] Add admin user management routes (require `role == "admin"`):
+  - `GET /api/users`, `POST /api/users`, `PATCH /api/users/{user_id}`, `DELETE /api/users/{user_id}` with last-admin and self-delete safeguards.
+
+#### Tests & Success Criteria
+- `backend/tests/test_users.py` covers registration, duplicate usernames, password policy, profile updates, password change, self-delete, and admin RBAC + safeguards.
+
+---
+
+### Part 13: Multiple Kanban Boards & Persistent Per-Board AI Chat APIs
+Expose full CRUD for multiple boards per user and persist AI chat history per board.
+
+#### Substeps
+- [x] Add `/api/boards` routes in `backend/app/boards.py`:
+  - `GET /api/boards`: list user's boards with card/done/overdue counts.
+  - `POST /api/boards`: create blank or starter-template board.
+  - `GET /api/boards/{board_id}`: fetch board metadata + `BoardData` (owner-scoped).
+  - `PATCH /api/boards/{board_id}`: update board `name` and `description`.
+  - `PUT /api/boards/{board_id}`: validate and persist full `BoardData`.
+  - `DELETE /api/boards/{board_id}`: delete board and cascade chat history.
+- [x] Add per-board chat routes:
+  - `GET /api/boards/{board_id}/chat`: load persisted chat messages.
+  - `POST /api/boards/{board_id}/chat`: call AI with rich card schema, persist user + assistant turns, apply optimistic-concurrency board update if returned.
+  - `DELETE /api/boards/{board_id}/chat`: clear board chat history.
+- [x] Keep `/api/board` and `/api/chat` backward-compatible against the user's primary board.
+- [x] Update `backend/app/ai.py` prompt to document card `priority`, `dueDate`, `tags`, `assignee`, and `checklist`.
+
+#### Tests & Success Criteria
+- `backend/tests/test_boards.py` and updated `test_chat.py` verify multi-board isolation, ownership enforcement, templates, rich card persistence, and persistent per-board chat history.
+
+---
+
+### Part 14: Frontend Multi-Board Workspace & User Management UI
+Upgrade the Next.js frontend with registration, account/admin management, and multi-board switching.
+
+#### Substeps
+- [x] Update `frontend/src/lib/kanban.ts` and `frontend/src/lib/api.ts` with `UserProfile`, `BoardSummary`, `BoardDetail`, rich `Card` fields, filter/analytics helpers, and all Phase 2 API calls.
+- [x] Upgrade `LoginForm.tsx` with Sign In and Create Account mode tabs.
+- [x] Create `BoardSwitcher.tsx` for switching boards, creating blank/starter boards, renaming/editing board description, and deleting boards.
+- [x] Create `AccountModal.tsx` with Profile settings, Change Password, Account Deletion, and (for admins) a Users management tab.
+
+#### Tests & Success Criteria
+- Unit tests cover registration, account profile/password updates, admin user CRUD, and multi-board create/switch/rename/delete flows.
+
+---
+
+### Part 15: Rich Card Editor, Filters, Analytics & Persistent Per-Board AI Chat UI
+Add comprehensive project management capabilities directly to the Kanban workspace.
+
+#### Substeps
+- [x] Upgrade `KanbanCard.tsx`, `KanbanCardPreview.tsx`, and `NewCardForm.tsx` to display and create cards with priority badges, due dates (with overdue indicator), tags, assignee, and checklist completion counts.
+- [x] Create `CardDetailModal.tsx` for editing card title, details, priority, due date, assignee, tags, and interactive subtasks/checklist items.
+- [x] Add board toolbar with search input, priority filter, tag filter, overdue filter, and project completion progress metrics.
+- [x] Update `ChatSidebar.tsx` to load and persist messages per active `boardId`, reload history on board switch, and allow clearing chat history.
+
+#### Tests & Success Criteria
+- Unit tests cover rich card display/editing, checklist toggling, search/priority/tag/overdue filtering, progress metrics, and per-board chat loading/clearing.
+
+---
+
+### Part 16: Full Coverage, Integration & E2E Verification
+Establish strong test coverage across backend and frontend, plus full-stack integration and Playwright E2E tests.
+
+#### Substeps
+- [x] Add `pytest-cov` to `backend/pyproject.toml` and verify >= 90% backend line coverage.
+- [x] Add `backend/tests/test_integration.py` covering end-to-end multi-user, multi-board, rich card, migration, and AI chat workflows.
+- [x] Run Vitest coverage (`npm --prefix frontend run test:coverage`) and verify strong frontend coverage across `src/lib/` and `src/components/`.
+- [x] Expand `frontend/tests/kanban.spec.ts` Playwright E2E suite for registration, multi-board management, rich card editing/filtering, account/user management, and per-board AI chat persistence.
+- [x] Build static frontend (`npm --prefix frontend run build`) and run full backend, frontend unit + coverage, and Playwright E2E suites.
+- [x] Update `backend/AGENTS.md`, `frontend/AGENTS.md`, and `README.md`.
+
+#### Tests & Success Criteria
+- All backend unit & integration tests pass with >= 90% coverage.
+- All frontend unit tests pass with strong coverage and clean production build.
+- All Playwright E2E tests pass against the FastAPI server serving the built static frontend.

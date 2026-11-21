@@ -1,14 +1,16 @@
 # Database Design (`docs/DATABASE.md`)
 
 ## 1. Overview & Goals
-- **Database Engine**: Local SQLite (`sqlite3` from the Python standard library; no external database server or ORM overhead required).
+- **Database Engine**: Local SQLite (`sqlite3` from the Python standard library; no external database server or ORM overhead).
 - **Database File Location**:
-  - Default runtime path: `/app/data/pm.db` inside the Docker container (mounted from `./data/pm.db` on the host machine so data persists across container restarts).
+  - Default runtime path: `/app/data/pm.db` inside the Docker container (mounted from `./data/pm.db` on the host).
   - Fallback local dev path: `data/pm.db` relative to the project root.
-  - Configurable via the `DATABASE_PATH` environment variable so unit tests can use an isolated temporary SQLite file (`tmp_path / "test_pm.db"`).
-- **Multi-User Ready, MVP Simple**:
-  - For the MVP, there is one seeded user (`username = "user"`, `password = "password"`) and one Kanban board per user.
-  - Separating `users` and `boards` into two tables with a foreign key (`boards.user_id -> users.id`) allows adding more users in the future without changing the schema.
+  - Configurable via `DATABASE_PATH` for isolated testing (`tmp_path / "test_pm.db"`).
+- **Multi-User & Multi-Board**:
+  - Supports multiple user accounts with roles (`admin`, `member`), profile metadata (`display_name`, `email`), and `scrypt`-hashed passwords.
+  - Each user can own zero or more Kanban boards (`boards.user_id -> users.id`).
+  - Each board owns a persistent AI chat transcript (`chat_messages.board_id -> boards.id`).
+  - Existing MVP databases (`users` without profile/role columns or `boards` with `UNIQUE(user_id)`) are migrated automatically in place on startup without losing data.
 
 ---
 
@@ -16,18 +18,36 @@
 
 ```mermaid
 erDiagram
-    USERS ||--o| BOARDS : "has one (MVP)"
+    USERS ||--o{ BOARDS : "owns many"
+    BOARDS ||--o{ CHAT_MESSAGES : "has transcript"
     USERS {
         INTEGER id PK "PRIMARY KEY AUTOINCREMENT"
         TEXT username UK "UNIQUE NOT NULL"
-        TEXT password "NOT NULL"
+        TEXT password "NOT NULL (scrypt hash)"
+        TEXT display_name "NOT NULL DEFAULT ''"
+        TEXT email "NOT NULL DEFAULT ''"
+        TEXT role "NOT NULL DEFAULT 'member' ('admin' | 'member')"
         TEXT created_at "ISO-8601 UTC timestamp"
     }
     BOARDS {
         INTEGER id PK "PRIMARY KEY AUTOINCREMENT"
-        INTEGER user_id FK "UNIQUE NOT NULL REFERENCES users(id)"
+        INTEGER user_id FK "NOT NULL REFERENCES users(id) ON DELETE CASCADE"
+        TEXT name "NOT NULL"
+        TEXT description "NOT NULL DEFAULT ''"
         TEXT board_json "NOT NULL (Serialized BoardData JSON)"
+        TEXT created_at "ISO-8601 UTC timestamp"
         TEXT updated_at "ISO-8601 UTC timestamp"
+    }
+    CHAT_MESSAGES {
+        INTEGER id PK "PRIMARY KEY AUTOINCREMENT"
+        INTEGER board_id FK "NOT NULL REFERENCES boards(id) ON DELETE CASCADE"
+        TEXT role "NOT NULL ('user' | 'assistant')"
+        TEXT content "NOT NULL"
+        TEXT created_at "ISO-8601 UTC timestamp"
+    }
+    REVOKED_TOKENS {
+        TEXT jti PK "PRIMARY KEY"
+        INTEGER expires_at "Unix epoch seconds"
     }
 ```
 
@@ -42,15 +62,39 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,
     password TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member',
     created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS boards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER UNIQUE NOT NULL,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
     board_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_boards_user_id ON boards (user_id);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (board_id) REFERENCES boards (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_board_id ON chat_messages (board_id, id);
+
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+    jti TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
 );
 ```
 
@@ -58,7 +102,7 @@ CREATE TABLE IF NOT EXISTS boards (
 
 ## 4. `board_json` Document Structure
 
-The `boards.board_json` column stores the Kanban board as a serialized JSON string matching the frontend's `BoardData` TypeScript type (`frontend/src/lib/kanban.ts`) and the backend's Pydantic `BoardData` model:
+Each board stores its columns and rich card data as validated JSON matching `BoardData` (`backend/app/models.py` and `frontend/src/lib/kanban.ts`):
 
 ```json
 {
@@ -66,53 +110,35 @@ The `boards.board_json` column stores the Kanban board as a serialized JSON stri
     {
       "id": "col-backlog",
       "title": "Backlog",
-      "cardIds": ["card-1", "card-2"]
-    },
-    {
-      "id": "col-discovery",
-      "title": "Discovery",
-      "cardIds": ["card-3"]
-    },
-    {
-      "id": "col-progress",
-      "title": "In Progress",
-      "cardIds": ["card-4", "card-5"]
-    },
-    {
-      "id": "col-review",
-      "title": "Review",
-      "cardIds": ["card-6"]
-    },
-    {
-      "id": "col-done",
-      "title": "Done",
-      "cardIds": ["card-7", "card-8"]
+      "cardIds": ["card-1"]
     }
   ],
   "cards": {
     "card-1": {
       "id": "card-1",
       "title": "Align roadmap themes",
-      "details": "Draft quarterly themes with impact statements and metrics."
+      "details": "Draft quarterly themes with impact statements and metrics.",
+      "priority": "high",
+      "dueDate": "2026-12-15",
+      "tags": ["strategy", "q4"],
+      "assignee": "Alex",
+      "checklist": [
+        { "id": "chk-1", "text": "Review customer interviews", "done": true },
+        { "id": "chk-2", "text": "Publish theme summary", "done": false }
+      ]
     }
   }
 }
 ```
 
-### Why Store the Board as a Single JSON Column?
-1. **Atomic Ordering & Drag-and-Drop**: Card order within each column is represented by the `cardIds` array. Moving or reordering a card updates that array in a single atomic `UPDATE` statement without shifting integer position columns across multiple rows.
-2. **Zero Impedance Mismatch**: The exact same JSON shape is used by React state, FastAPI Pydantic validation, SQLite storage, and OpenRouter Structured Outputs in Part 9.
-3. **Bounded Payload**: A single project board has 5 columns and a modest number of cards, making a single-row JSON read/write sub-millisecond in SQLite.
+All new card fields (`priority`, `dueDate`, `tags`, `assignee`, `checklist`) have clean defaults (`"medium"`, `null`, `[]`, `""`, `[]`), ensuring full backward compatibility with legacy MVP boards.
 
 ---
 
-## 5. Initialization & Seeding Strategy
+## 5. Initialization, Seeding & Migration
 
-When the backend starts (or when `init_db()` is called):
-1. Ensure the parent directory of `DATABASE_PATH` exists (`Path(db_path).parent.mkdir(parents=True, exist_ok=True)`).
-2. Connect to SQLite and execute the `CREATE TABLE IF NOT EXISTS` statements for `users` and `boards`.
-3. Check if `username = 'user'` exists in `users`:
-   - If not, insert the default user (`username = 'user'`, `password = 'password'`) and insert their initial board row in `boards` populated with the default 5-column, 8-card `INITIAL_BOARD_DATA` JSON.
-4. When a user reads or updates their board (`GET /api/board` or `PUT /api/board` in Part 6):
-   - `GET /api/board` looks up the user's board row by `username` and parses `board_json`.
-   - `PUT /api/board` validates the incoming `BoardData` payload with Pydantic and updates `board_json` and `updated_at` for that user.
+When `init_db()` runs on startup:
+1. Ensure parent directory of `DATABASE_PATH` exists and create missing tables.
+2. **Legacy `users` migration**: If `display_name`, `email`, or `role` columns are absent, add them via `ALTER TABLE` and promote the seeded `user` account to `role = 'admin'`.
+3. **Legacy `boards` migration**: If the existing `boards` table lacks `name` or enforces `UNIQUE(user_id)`, recreate the `boards` table without the unique constraint inside a transaction, preserving all existing rows with `name = 'Product Roadmap'`.
+4. **Default Seed**: Ensure the default admin account (`username = 'user'`, `password = 'password'`, `role = 'admin'`) exists with a seeded starter board if the `users` table does not yet have that account.
