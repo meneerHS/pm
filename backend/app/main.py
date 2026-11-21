@@ -4,10 +4,21 @@ from pathlib import Path
 from typing import AsyncIterator
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
-from app.ai import chat_with_ai, check_ai_connectivity
+from app.ai import check_ai_connectivity
 from app.auth import RateLimiter, get_current_user, router as auth_router
-from app.db import get_board_for_user, init_db, update_board_for_user
+from app.boards import (
+    chat_rate_limiter,
+    router as boards_router,
+    run_board_chat,
+)
+from app.db import (
+    get_board_for_user,
+    get_primary_board_id,
+    init_db,
+    update_board_for_user,
+)
 from app.models import AIResponse, BoardData, ChatRequest, validate_fixed_columns
+from app.users import router as users_router
 
 CSP_POLICY = (
     "default-src 'self'; "
@@ -22,7 +33,6 @@ CSP_POLICY = (
     "object-src 'none'"
 )
 
-chat_rate_limiter = RateLimiter(max_requests=20, window_seconds=60)
 ai_test_rate_limiter = RateLimiter(max_requests=5, window_seconds=60)
 
 
@@ -34,7 +44,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 _enable_docs = os.environ.get("ENABLE_API_DOCS", "").lower() in ("1", "true", "yes")
 app = FastAPI(
-    title="Project Management MVP",
+    title="Project Management Studio",
     lifespan=lifespan,
     docs_url="/docs" if _enable_docs else None,
     redoc_url="/redoc" if _enable_docs else None,
@@ -56,6 +66,8 @@ async def add_security_headers(request: Request, call_next) -> Response:
 
 
 app.include_router(auth_router)
+app.include_router(users_router)
+app.include_router(boards_router)
 
 
 @app.get("/api/health")
@@ -99,28 +111,11 @@ async def chat_endpoint(
     payload: ChatRequest,
     username: str = Depends(get_current_user),
 ) -> AIResponse:
-    chat_rate_limiter.hit(f"chat:{username}")
     try:
-        current_board = get_board_for_user(username)
+        board_id = get_primary_board_id(username)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Board not found") from exc
-
-    board_snapshot = current_board.model_dump_json()
-    ai_response = await chat_with_ai(
-        board=current_board,
-        message=payload.message,
-        history=payload.history,
-    )
-    if ai_response.board is not None:
-        latest_board = get_board_for_user(username)
-        if latest_board.model_dump_json() != board_snapshot:
-            raise HTTPException(
-                status_code=409,
-                detail="Board was modified while AI was processing; please retry.",
-            )
-        saved_board = update_board_for_user(username, ai_response.board)
-        return AIResponse(message=ai_response.message, board=saved_board)
-    return ai_response
+    return await run_board_chat(username, board_id, payload, persist_messages=False)
 
 
 base_dir = Path(__file__).resolve().parent.parent

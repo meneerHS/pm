@@ -6,14 +6,17 @@ import json
 import os
 import secrets
 import time
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from app.db import (
+    create_user,
+    get_user_by_username,
     is_token_revoked,
     revoke_token,
     user_exists,
     verify_user_credentials,
 )
+from app.models import RegisterRequest, UserProfile
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -61,6 +64,7 @@ class RateLimiter:
 
 
 login_rate_limiter = RateLimiter(max_requests=10, window_seconds=60)
+register_rate_limiter = RateLimiter(max_requests=10, window_seconds=60)
 
 
 def _is_cookie_secure() -> bool:
@@ -129,29 +133,8 @@ def verify_session_token(token: str) -> str | None:
     return None
 
 
-def get_current_user(pm_session: str | None = Cookie(default=None)) -> str:
-    if not pm_session:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    username = verify_session_token(pm_session)
-    if not username:
-        raise HTTPException(status_code=401, detail="Invalid session")
-    return username
-
-
-@router.post("/login")
-def login(
-    payload: LoginRequest,
-    request: Request,
-    response: Response,
-) -> dict[str, str]:
-    client_ip = request.client.host if request.client else "unknown"
-    login_rate_limiter.check(client_ip)
-    if not verify_user_credentials(payload.username, payload.password):
-        login_rate_limiter.record(client_ip)
-        raise HTTPException(status_code=401, detail="Invalid username or password")
-
-    login_rate_limiter.clear(client_ip)
-    token = create_session_token(payload.username)
+def set_session_cookie(response: Response, username: str) -> None:
+    token = create_session_token(username)
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
@@ -161,7 +144,87 @@ def login(
         max_age=SESSION_TTL_SECONDS,
         path="/",
     )
-    return {"username": payload.username}
+
+
+def revoke_session_cookie(
+    response: Response,
+    pm_session: str | None,
+) -> None:
+    if pm_session:
+        parsed = _parse_session_token(pm_session)
+        if parsed is not None:
+            _, expires_at, jti = parsed
+            revoke_token(jti, expires_at)
+    response.delete_cookie(key=COOKIE_NAME, path="/", secure=_is_cookie_secure())
+
+
+def get_current_user(pm_session: str | None = Cookie(default=None)) -> str:
+    if not pm_session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    username = verify_session_token(pm_session)
+    if not username:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    return username
+
+
+def get_current_user_profile(
+    username: str = Depends(get_current_user),
+) -> UserProfile:
+    profile = get_user_by_username(username)
+    if profile is None:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    return profile
+
+
+def require_admin(
+    profile: UserProfile = Depends(get_current_user_profile),
+) -> UserProfile:
+    if profile.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return profile
+
+
+@router.post("/register", response_model=UserProfile, status_code=status.HTTP_201_CREATED)
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    response: Response,
+) -> UserProfile:
+    client_ip = request.client.host if request.client else "unknown"
+    register_rate_limiter.hit(client_ip)
+    try:
+        profile = create_user(
+            username=payload.username,
+            password=payload.password,
+            display_name=payload.display_name or payload.username,
+            email=payload.email,
+            role="member",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    set_session_cookie(response, profile.username)
+    return profile
+
+
+@router.post("/login", response_model=UserProfile)
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+) -> UserProfile:
+    client_ip = request.client.host if request.client else "unknown"
+    login_rate_limiter.check(client_ip)
+    if not verify_user_credentials(payload.username, payload.password):
+        login_rate_limiter.record(client_ip)
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    login_rate_limiter.clear(client_ip)
+    profile = get_user_by_username(payload.username)
+    if profile is None:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    set_session_cookie(response, profile.username)
+    return profile
 
 
 @router.post("/logout")
@@ -169,15 +232,10 @@ def logout(
     response: Response,
     pm_session: str | None = Cookie(default=None),
 ) -> dict[str, str]:
-    if pm_session:
-        parsed = _parse_session_token(pm_session)
-        if parsed is not None:
-            _, expires_at, jti = parsed
-            revoke_token(jti, expires_at)
-    response.delete_cookie(key=COOKIE_NAME, path="/", secure=_is_cookie_secure())
+    revoke_session_cookie(response, pm_session)
     return {"status": "logged_out"}
 
 
-@router.get("/me")
-def get_me(username: str = Depends(get_current_user)) -> dict[str, str]:
-    return {"username": username}
+@router.get("/me", response_model=UserProfile)
+def get_me(profile: UserProfile = Depends(get_current_user_profile)) -> UserProfile:
+    return profile
