@@ -181,4 +181,5 @@ data/
 *.db-wal
 *.db-shm
 
-
+# Local tool logs & state
+.omagy/
